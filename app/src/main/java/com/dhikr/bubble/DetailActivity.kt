@@ -47,6 +47,7 @@ class DetailActivity : BaseActivity() {
         toolbar = findViewById(R.id.toolbar)
         setSupportActionBar(toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
+        fitScreen(findViewById(R.id.root), findViewById(R.id.content))
 
         dhikrId = intent.getLongExtra(EXTRA_ID, -1)
         totalText = findViewById(R.id.totalText)
@@ -61,7 +62,7 @@ class DetailActivity : BaseActivity() {
         toggle.check(R.id.rangeDays)
         toggle.addOnButtonCheckedListener { _, _, isChecked -> if (isChecked) drawChart() }
         sessionBtn.setOnClickListener {
-            if (db.activeSession()?.dhikrId == dhikrId) { stopBubble(); refresh() } else startBubble(dhikrId)
+            if (db.activeSession()?.dhikrId == dhikrId) { stopBubble(); refresh() } else dhikr?.let { askAndStart(it) }
         }
     }
 
@@ -137,6 +138,9 @@ class DetailActivity : BaseActivity() {
             getString(R.string.stat_best_day) to (bestDay?.let { "${nf.format(it.second)}\n${it.first.format(df)}" } ?: "—"),
         )
         grid.removeAllViews()
+        // 2 columns on phones, more on wide screens (content is capped at 720dp).
+        val widthDp = minOf(resources.configuration.screenWidthDp, 720)
+        grid.columnCount = (widthDp / 170).coerceIn(2, 4)
         val inflater = LayoutInflater.from(this)
         tiles.forEach { (label, value) ->
             val tile = inflater.inflate(R.layout.item_stat, grid, false)

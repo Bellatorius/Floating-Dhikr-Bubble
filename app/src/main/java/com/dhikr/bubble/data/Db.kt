@@ -27,6 +27,22 @@ data class Dhikr(
 
 data class DhikrSummary(val dhikr: Dhikr, val total: Int, val today: Int)
 
+/** One part of a routine: count [count] of [dhikrId]. */
+data class Step(val dhikrId: Long, val count: Int)
+
+/** A saved sequence of dhikr counted down one after another, e.g. 33 · 33 · 34. */
+data class Routine(val id: Long, val name: String, val steps: List<Step>) {
+    companion object {
+        fun encode(steps: List<Step>) = steps.joinToString(";") { "${it.dhikrId}:${it.count}" }
+        fun decode(s: String): List<Step> = s.split(';').mapNotNull { part ->
+            val bits = part.split(':')
+            val id = bits.getOrNull(0)?.toLongOrNull()
+            val n = bits.getOrNull(1)?.toIntOrNull()
+            if (id != null && n != null && n >= 0) Step(id, n) else null
+        }
+    }
+}
+
 data class Session(
     val id: Long,
     val dhikrId: Long,
@@ -36,7 +52,7 @@ data class Session(
 )
 
 /** Plain SQLite storage: bubbles (dhikr), sessions, and one row per tap (click). */
-class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "dhikr.db", null, 4) {
+class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "dhikr.db", null, 5) {
 
     companion object {
         @Volatile private var instance: Db? = null
@@ -62,6 +78,14 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "dhikr.db", n
         db.execSQL("CREATE INDEX idx_click_dhikr_ts ON click(dhikr_id, ts)")
         db.execSQL("CREATE INDEX idx_click_session ON click(session_id)")
         db.execSQL("CREATE INDEX idx_session_dhikr ON session(dhikr_id)")
+        createRoutineTable(db)
+    }
+
+    private fun createRoutineTable(db: SQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS routine (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, " +
+                "steps TEXT NOT NULL, created_at INTEGER NOT NULL)"
+        )
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -77,6 +101,43 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "dhikr.db", n
                 arrayOf<Any>(Dhikr.DEFAULT_SYMBOL, "الله", "ﷲ")
             )
         }
+        if (oldVersion < 5) createRoutineTable(db)
+    }
+
+    // ---------- routines ----------
+
+    fun routines(): List<Routine> {
+        val out = ArrayList<Routine>()
+        readableDatabase.rawQuery("SELECT id, name, steps FROM routine ORDER BY created_at", null).use { c ->
+            while (c.moveToNext()) out += Routine(c.getLong(0), c.getString(1), Routine.decode(c.getString(2)))
+        }
+        return out
+    }
+
+    fun routine(id: Long): Routine? =
+        readableDatabase.rawQuery("SELECT id, name, steps FROM routine WHERE id = ?", arrayOf(id.toString())).use { c ->
+            if (c.moveToFirst()) Routine(c.getLong(0), c.getString(1), Routine.decode(c.getString(2))) else null
+        }
+
+    fun saveRoutine(r: Routine): Long {
+        val v = ContentValues().apply { put("name", r.name); put("steps", Routine.encode(r.steps)) }
+        return if (r.id > 0) {
+            writableDatabase.update("routine", v, "id = ?", arrayOf(r.id.toString())); r.id
+        } else {
+            writableDatabase.insert("routine", null, v.apply { put("created_at", System.currentTimeMillis()) })
+        }
+    }
+
+    fun deleteRoutine(id: Long) {
+        writableDatabase.delete("routine", "id = ?", arrayOf(id.toString()))
+    }
+
+    /** Finds a bubble by exact name, or creates it. */
+    fun findOrCreateDhikr(name: String, color: Int): Long {
+        readableDatabase.rawQuery("SELECT id FROM dhikr WHERE name = ? LIMIT 1", arrayOf(name)).use { c ->
+            if (c.moveToFirst()) return c.getLong(0)
+        }
+        return addDhikr(Dhikr(0, name, color, 0, 0))
     }
 
     private val dhikrCols = "d.id, d.name, d.color, d.target, d.created_at, d.show, d.symbol"

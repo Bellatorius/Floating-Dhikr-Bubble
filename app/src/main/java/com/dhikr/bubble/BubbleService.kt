@@ -35,6 +35,8 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.dhikr.bubble.data.Db
 import com.dhikr.bubble.data.Dhikr
+import com.dhikr.bubble.data.Routine
+import com.dhikr.bubble.data.Step
 import java.util.concurrent.Executors
 import kotlin.math.hypot
 
@@ -49,13 +51,20 @@ class BubbleService : Service() {
         private const val ACTION_STOP = "com.dhikr.bubble.STOP"
         private const val ACTION_UNDO = "com.dhikr.bubble.UNDO"
         private const val ACTION_REFRESH = "com.dhikr.bubble.REFRESH"
-        private const val EXTRA_DHIKR = "dhikr"
+        private const val EXTRA_STEPS = "steps"
+        private const val EXTRA_NAME = "name"
         private const val CHANNEL = "bubble"
         private const val NOTIF_ID = 7
 
-        fun start(ctx: Context, dhikrId: Long) {
+        /** One dhikr; [countDown] > 0 counts down from that number, 0 counts up. */
+        fun start(ctx: Context, dhikrId: Long, countDown: Int = 0, name: String = "") =
+            startRun(ctx, listOf(Step(dhikrId, countDown)), name)
+
+        /** Several dhikr counted down one after another. */
+        fun startRun(ctx: Context, steps: List<Step>, name: String) {
             ctx.startForegroundService(
-                Intent(ctx, BubbleService::class.java).setAction(ACTION_START).putExtra(EXTRA_DHIKR, dhikrId)
+                Intent(ctx, BubbleService::class.java).setAction(ACTION_START)
+                    .putExtra(EXTRA_STEPS, Routine.encode(steps)).putExtra(EXTRA_NAME, name)
             )
         }
 
@@ -86,6 +95,16 @@ class BubbleService : Service() {
     private var count = 0
     private var foreground = false
 
+    private var steps: List<Step> = emptyList()
+    private var stepIndex = 0
+    private var runName = ""
+    /** The last step is done; the bubble shows a tick for a moment before closing. */
+    private var finishing = false
+
+    /** Count-down target for the current step, or 0 when counting up. */
+    private val currentTarget: Int get() = steps.getOrNull(stepIndex)?.count ?: 0
+    private val remaining: Int get() = (currentTarget - count).coerceAtLeast(0)
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun attachBaseContext(base: Context) {
@@ -114,55 +133,125 @@ class BubbleService : Service() {
             shutdown(); return START_NOT_STICKY
         }
 
-        val session = if (intent?.action == ACTION_START) {
-            val id = intent!!.getLongExtra(EXTRA_DHIKR, -1)
-            if (id < 0) { shutdown(); return START_NOT_STICKY }
-            db.startSession(id)
+        main.removeCallbacksAndMessages(null)
+        finishing = false
+        if (intent?.action == ACTION_START) {
+            val wanted = Routine.decode(intent.getStringExtra(EXTRA_STEPS) ?: "")
+                .filter { db.dhikr(it.dhikrId) != null }
+            if (wanted.isEmpty()) { shutdown(); return START_NOT_STICKY }
+            steps = wanted
+            runName = intent.getStringExtra(EXTRA_NAME) ?: ""
+            if (!beginStep(0)) { shutdown(); return START_NOT_STICKY }
         } else {
-            // Restarted by the system: resume the session that was running.
-            db.activeSession()
+            // Restarted by the system: resume the session (and routine step) that was running.
+            val session = db.activeSession()
+            val d = session?.let { db.dhikr(it.dhikrId) }
+            if (session == null || d == null) { shutdown(); return START_NOT_STICKY }
+            val saved = Prefs.runSteps(this)
+            val idx = Prefs.runIndex(this)
+            if (saved.getOrNull(idx)?.dhikrId == d.id) {
+                steps = saved; stepIndex = idx; runName = Prefs.runName(this)
+            } else {
+                steps = listOf(Step(d.id, 0)); stepIndex = 0; runName = ""
+            }
+            dhikr = d
+            sessionId = session.id
+            count = session.count
+            publish()
+            showBubble()
+            updateNotification()
         }
-        val d = session?.let { db.dhikr(it.dhikrId) }
-        if (session == null || d == null) { shutdown(); return START_NOT_STICKY }
-
-        dhikr = d
-        sessionId = session.id
-        count = session.count
-        BubbleState.set(sessionId, d.id, count)
-        showBubble()
-        updateNotification()
         return START_STICKY
+    }
+
+    /** Starts the session for step [index] (skipping deleted bubbles) and shows it. */
+    private fun beginStep(index: Int): Boolean {
+        var i = index
+        while (i < steps.size) {
+            val d = db.dhikr(steps[i].dhikrId)
+            if (d != null) {
+                stepIndex = i
+                dhikr = d
+                val session = db.startSession(d.id)
+                sessionId = session.id
+                count = 0
+                Prefs.saveRun(this, steps, stepIndex, runName)
+                publish()
+                showBubble()
+                updateNotification()
+                return true
+            }
+            i++
+        }
+        return false
+    }
+
+    private fun publish() {
+        BubbleState.set(sessionId, dhikr?.id ?: -1, count, currentTarget, stepIndex, steps.size)
     }
 
     // ---------------- session actions ----------------
 
     private fun onTap() {
+        if (finishing) return
         val d = dhikr ?: return
         count++
         val sid = sessionId
         val ts = System.currentTimeMillis()
         io.execute { db.addClick(sid, d.id, ts) }
         BubbleState.setCount(count)
+        bubble?.count = count
 
-        val hitTarget = d.target > 0 && count % d.target == 0
-        bubble?.apply { this.count = this@BubbleService.count; pulse(hitTarget) }
-        if (hitTarget) {
-            bubble?.flashCount(1500)
-            vibrate(longArrayOf(0, 120, 80, 120))
+        val target = currentTarget
+        if (target > 0) {
+            if (count >= target) { completeStep(); return }
+            bubble?.pulse(false)
+            // A small double buzz when the number appears on the bubble.
+            vibrate(if (remaining == Prefs.reveal(this)) longArrayOf(0, 60, 60, 60) else null)
         } else {
-            vibrate(null)
+            val hitTarget = d.target > 0 && count % d.target == 0
+            bubble?.pulse(hitTarget)
+            if (hitTarget) {
+                bubble?.flashCount(1500)
+                vibrate(longArrayOf(0, 120, 80, 120))
+            } else {
+                vibrate(null)
+            }
         }
         scheduleNotificationUpdate()
     }
 
+    /** The current count-down reached zero: go to the next dhikr, or finish. */
+    private fun completeStep() {
+        db.endSession(sessionId)
+        val name = dhikr?.name ?: ""
+        if (stepIndex + 1 < steps.size && beginStep(stepIndex + 1)) {
+            val next = dhikr!!
+            bubble?.announce(next.name, 2200)
+            bubble?.pulse(true)
+            vibrate(longArrayOf(0, 160, 110, 160))
+            Toast.makeText(this, getString(R.string.next_up, next.name, currentTarget), Toast.LENGTH_SHORT).show()
+        } else {
+            finishing = true
+            sessionId = -1
+            bubble?.showDone()
+            bubble?.pulse(true)
+            vibrate(longArrayOf(0, 300, 120, 300))
+            val title = runName.ifBlank { name }
+            Toast.makeText(this, getString(R.string.routine_done, title), Toast.LENGTH_LONG).show()
+            main.postDelayed({ shutdown() }, 1800)
+        }
+    }
+
     /** Count stays visible for as long as the finger is held, then a moment longer. */
     private fun onLongPress() {
+        if (finishing) return
         bubble?.apply { this.count = this@BubbleService.count; startHold() }
         vibrate(longArrayOf(0, 50))
     }
 
     private fun undo() {
-        if (sessionId < 0 || count <= 0) return
+        if (finishing || sessionId < 0 || count <= 0) return
         count--
         val sid = sessionId
         io.execute { db.undoClick(sid) }
@@ -188,18 +277,22 @@ class BubbleService : Service() {
         val finalCount = count
         val name = dhikr?.name
         if (sid >= 0) db.endSession(sid)
-        if (name != null) {
+        if (name != null && !finishing) {
             Toast.makeText(this, getString(R.string.session_ended, name, finalCount), Toast.LENGTH_SHORT).show()
         }
         shutdown()
     }
 
     private fun shutdown() {
+        main.removeCallbacksAndMessages(null)
         hideCloseTarget()
         bubble?.let { removeView(it) }
         bubble = null
         sessionId = -1
         dhikr = null
+        steps = emptyList()
+        finishing = false
+        Prefs.clearRun(this)
         BubbleState.clear()
         if (foreground) ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         foreground = false
@@ -213,6 +306,19 @@ class BubbleService : Service() {
         main.removeCallbacksAndMessages(null)
         io.shutdown()
         super.onDestroy()
+    }
+
+    /** Screen rotated or resized: keep the bubble on screen. */
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val v = bubble ?: return
+        val p = params ?: return
+        main.post {
+            val (sw, sh) = screenSize()
+            p.x = if (p.x + p.width / 2 < sw / 2) 0 else sw - p.width
+            p.y = p.y.coerceIn(0, (sh - p.height).coerceAtLeast(0))
+            safeUpdate(v, p)
+        }
     }
 
     // ---------------- overlay windows ----------------
@@ -239,14 +345,20 @@ class BubbleService : Service() {
         PixelFormat.TRANSLUCENT
     ).apply { gravity = Gravity.TOP or Gravity.START }
 
+    private fun applyTo(v: BubbleView, d: Dhikr) {
+        v.label = d.name; v.color = d.color; v.show = d.show; v.symbol = d.symbol
+        val cd = currentTarget
+        v.countdown = cd
+        v.target = if (cd > 0) 0 else d.target
+        v.reveal = Prefs.reveal(this)
+        v.count = count
+        v.contentDescription = d.name
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     private fun showBubble() {
         val d = dhikr ?: return
-        bubble?.let {
-            it.label = d.name; it.color = d.color; it.target = d.target; it.count = count
-            it.show = d.show; it.symbol = d.symbol
-            return
-        }
+        bubble?.let { applyTo(it, d); return }
         val size = dp(Prefs.bubbleSize(this))
         val (sw, sh) = screenSize()
         val p = overlayParams(size, size)
@@ -255,11 +367,7 @@ class BubbleService : Service() {
         p.x = if (sx >= 0) sx.coerceIn(0, sw - size) else sw - size
         p.y = if (sy >= 0) sy.coerceIn(0, sh - size) else sh / 3
 
-        val v = BubbleView(this).apply {
-            label = d.name; color = d.color; target = d.target; this.count = this@BubbleService.count
-            show = d.show; symbol = d.symbol
-            contentDescription = d.name
-        }
+        val v = BubbleView(this).also { applyTo(it, d) }
         attachTouch(v, p)
         try {
             wm.addView(v, p)
@@ -471,6 +579,7 @@ class BubbleService : Service() {
         val d = dhikr
         val title = d?.name ?: getString(R.string.app_name)
         val text = if (d == null) getString(R.string.starting)
+        else if (currentTarget > 0) getString(R.string.notif_countdown, remaining, stepIndex + 1, steps.size)
         else if (d.target > 0) getString(R.string.notif_count_target, count, d.target)
         else getString(R.string.notif_count, count)
         return NotificationCompat.Builder(this, CHANNEL)

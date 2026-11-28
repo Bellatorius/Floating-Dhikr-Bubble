@@ -33,6 +33,21 @@ class BubbleView(context: Context) : View(context) {
         set(v) { field = v; cache = null; invalidate() }
     var symbol: String = Dhikr.DEFAULT_SYMBOL
         set(v) { field = v; cache = null; invalidate() }
+    /** Counting down from this number (0 = counting up). */
+    var countdown: Int = 0
+        set(v) { field = v; invalidate() }
+    /** While counting down, show the number once this many (or fewer) are left. 0 = always. */
+    var reveal: Int = 6
+        set(v) { field = v; invalidate() }
+
+    private val left: Int get() = (countdown - count).coerceAtLeast(0)
+    /** The number to show: what is left when counting down, otherwise the count. */
+    private val number: Int get() = if (countdown > 0) left else count
+    private val revealed: Boolean get() = countdown > 0 && (reveal <= 0 || left <= reveal)
+
+    /** Text shown for a moment over everything else (the next dhikr in a routine). */
+    private var announcement: String? = null
+    private var done = false
 
     private var holding = false
     private var flashing = false
@@ -62,6 +77,23 @@ class BubbleView(context: Context) : View(context) {
     private var cache: Pair<String, StaticLayout>? = null
 
     private val endFlash = Runnable { flashing = false; invalidate() }
+    private val endAnnounce = Runnable { announcement = null; invalidate() }
+
+    /** Briefly show [text] (e.g. the next dhikr's name) whatever the bubble normally shows. */
+    fun announce(text: String, ms: Long = 2000) {
+        announcement = text
+        holding = false; flashing = false
+        invalidate()
+        removeCallbacks(endAnnounce)
+        postDelayed(endAnnounce, ms)
+    }
+
+    /** The routine is finished: show a tick. */
+    fun showDone() {
+        done = true
+        announcement = null; holding = false; flashing = false
+        invalidate()
+    }
 
     /** Show the count briefly (e.g. when a target is reached). */
     fun flashCount(ms: Long = 2000) {
@@ -107,23 +139,34 @@ class BubbleView(context: Context) : View(context) {
         val r = minOf(width, height) / 2f - pad
 
         canvas.drawCircle(cx, cy + 1.5f * density, r, shadow)
-        fill.color = if (showingCount && show != Dhikr.SHOW_COUNT) ColorUtils.blendARGB(color, Color.BLACK, 0.25f) else color
+        val dim = done || announcement != null || (showingCount && show != Dhikr.SHOW_COUNT && !revealed)
+        fill.color = if (dim) ColorUtils.blendARGB(color, Color.BLACK, 0.25f) else color
         canvas.drawCircle(cx, cy, r, fill)
         canvas.drawCircle(cx, cy, r - rim.strokeWidth / 2, rim)
 
         var inner = r
-        if (target > 0) {
+        val ringOf = if (countdown > 0) countdown else target
+        if (ringOf > 0) {
             val inset = 5f * density
             oval.set(cx - r + inset, cy - r + inset, cx + r - inset, cy + r - inset)
             canvas.drawArc(oval, 0f, 360f, false, track)
-            val done = count % target
-            val sweep = if (count > 0 && done == 0) 360f else 360f * done / target
+            val sweep = if (countdown > 0) {
+                // ring empties as the count-down goes
+                360f * left / countdown
+            } else {
+                val doneInRound = count % target
+                if (count > 0 && doneInRound == 0) 360f else 360f * doneInRound / target
+            }
             if (sweep > 0) canvas.drawArc(oval, -90f, sweep, false, progress)
             inner = r - inset - track.strokeWidth
         }
 
+        val ann = announcement
         when {
-            showingCount || show == Dhikr.SHOW_COUNT -> drawSingleLine(canvas, nf.format(count), cx, cy, inner * 0.95f, inner * 1.6f)
+            done -> drawSingleLine(canvas, "\u2713", cx, cy, inner * 1.1f, inner * 1.5f)
+            ann != null -> drawWrapped(canvas, ann, cx, cy, inner)
+            showingCount || revealed || show == Dhikr.SHOW_COUNT ->
+                drawSingleLine(canvas, nf.format(number), cx, cy, inner * 0.95f, inner * 1.6f)
             show == Dhikr.SHOW_EMPTY -> Unit
             show == Dhikr.SHOW_SYMBOL -> drawSingleLine(canvas, symbol.ifBlank { Dhikr.DEFAULT_SYMBOL }, cx, cy, inner * 1.05f, inner * 1.5f)
             else -> drawWrapped(canvas, label.ifBlank { "•" }, cx, cy, inner)

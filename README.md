@@ -9,7 +9,9 @@ and tap the bubble from anywhere on your phone to count.
    a quick dhikr like سبحان الله), a colour, and an optional target per round (e.g. 33).
    Choose what the bubble shows: the **name**, the live **count**, **nothing**, or an
    Islamic **symbol** (۞, ☪, 📿, 🕌, ✦). Long names wrap onto several lines to fill the bubble.
-2. Tap **Start** on that bubble. The first time, Android asks for **Display over other apps**.
+2. Tap **Start** on that bubble and choose **Count down** from a number (e.g. 33) or
+   **Count up**. When counting down, each tap takes one off. The bubble keeps showing its name
+   or symbol until the last 6, then shows the number left. You can change the 6 in the menu. The first time, Android asks for **Display over other apps**.
    Turn it on and come back.
 3. The bubble now floats over every app:
    - **Tap** to count +1 (with a light vibration).
@@ -18,7 +20,11 @@ and tap the bubble from anywhere on your phone to count.
    - **Drag** it to move it. It snaps to the screen edge.
    - **Drop it on ✕** at the bottom of the screen to end the session.
    - The notification shows the live count and has **Undo −1** and **End session** buttons.
-4. In the app, tap a bubble to see its statistics:
+4. **Routines** count several dhikr in a row. Tap **New routine**, add each dhikr with its
+   number, e.g. سبحان الله 33 · الحمد لله 33 · الله أكبر 34. The **after-prayer tasbih** button
+   fills that in for you. When one dhikr reaches 0, the bubble shows the next one's name,
+   vibrates and starts counting it down. After the last one it shows ✓ and closes.
+5. In the app, tap a bubble to see its statistics:
    - Today, yesterday, this week, last week, this month, this year, all time
    - Number of sessions, average per session, best session, average per active day
    - Current and longest streak, active days, best day
@@ -32,6 +38,8 @@ If you set a target, a ring on the bubble fills up as you count, and the phone v
 each time you reach the target.
 
 ## Download
+
+See [HANDOVER.md](HANDOVER.md) for how the project and its build are set up.
 
 Every push to `main` builds the APK with GitHub Actions and publishes it under
 [Releases](../../releases/latest). Download `FloatingDhikrBubble-*.apk` on your phone and open

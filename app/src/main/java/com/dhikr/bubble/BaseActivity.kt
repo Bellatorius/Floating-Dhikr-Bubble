@@ -22,6 +22,8 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.dhikr.bubble.data.Db
 import com.dhikr.bubble.data.Dhikr
+import com.dhikr.bubble.data.Routine
+import com.dhikr.bubble.data.Step
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -63,24 +65,44 @@ fun circle(color: Int) = GradientDrawable().apply { shape = GradientDrawable.OVA
 abstract class BaseActivity : AppCompatActivity() {
 
     protected val db by lazy { Db.get(this) }
-    private var pendingStart: Long = -1
+    /** A start waiting for the overlay permission to be granted in Settings. */
+    private var pendingRun: Pair<List<Step>, String>? = null
 
     /** The language the screens are currently shown in. */
     protected val appLocale: Locale get() = resources.configuration.locales[0]
 
     override fun onResume() {
         super.onResume()
-        if (pendingStart >= 0 && Settings.canDrawOverlays(this)) {
-            val id = pendingStart
-            pendingStart = -1
-            BubbleService.start(this, id)
+        val run = pendingRun
+        pendingRun = null
+        if (run != null && Settings.canDrawOverlays(this)) {
+            BubbleService.startRun(this, run.first, run.second)
             moveTaskToBack(true)
-        } else {
-            pendingStart = -1
         }
     }
 
-    protected fun startBubble(dhikrId: Long) {
+    /** Asks whether to count up or down, then starts the bubble for [d]. */
+    protected fun askAndStart(d: Dhikr) {
+        val view = LayoutInflater.from(this).inflate(R.layout.dialog_count, null)
+        val input = view.findViewById<TextInputEditText>(R.id.countInput)
+        val reveal = Prefs.reveal(this)
+        view.findViewById<TextView>(R.id.countHint).text =
+            if (reveal > 0) getString(R.string.count_down_hint, reveal) else getString(R.string.count_down_hint_always)
+        val start = if (d.target > 0) d.target else 33
+        input.setText(start.toString())
+        input.setSelection(input.text?.length ?: 0)
+        MaterialAlertDialogBuilder(this)
+            .setTitle(d.name)
+            .setView(view)
+            .setPositiveButton(R.string.count_down) { _, _ ->
+                val n = input.text?.toString()?.toIntOrNull()?.coerceIn(1, 999_999) ?: start
+                startRun(listOf(Step(d.id, n)), d.name)
+            }
+            .setNeutralButton(R.string.count_up) { _, _ -> startRun(listOf(Step(d.id, 0)), d.name) }
+            .show()
+    }
+
+    protected fun startRun(steps: List<Step>, name: String) {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -91,7 +113,7 @@ abstract class BaseActivity : AppCompatActivity() {
                 .setTitle(R.string.overlay_title)
                 .setMessage(R.string.overlay_message)
                 .setPositiveButton(R.string.open_settings) { _, _ ->
-                    pendingStart = dhikrId
+                    pendingRun = steps to name
                     startActivity(
                         Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
                     )
@@ -100,7 +122,7 @@ abstract class BaseActivity : AppCompatActivity() {
                 .show()
             return
         }
-        BubbleService.start(this, dhikrId)
+        BubbleService.startRun(this, steps, name)
         // Get out of the way so the bubble can be used over other apps.
         moveTaskToBack(true)
     }
@@ -273,5 +295,154 @@ abstract class BaseActivity : AppCompatActivity() {
             }
             .setNegativeButton(android.R.string.ok, null)
             .show()
+    }
+
+    // ---------------- routines ----------------
+
+    /** "سبحان الله 33 · الحمد لله 33 · الله أكبر 34" */
+    protected fun routineSummary(r: Routine, nf: java.text.NumberFormat): String =
+        r.steps.mapNotNull { st -> db.dhikr(st.dhikrId)?.let { "${it.name} ${nf.format(st.count)}" } }
+            .joinToString("  ·  ")
+
+    protected fun startRoutine(r: Routine) {
+        val steps = r.steps.filter { it.count > 0 && db.dhikr(it.dhikrId) != null }
+        if (steps.isEmpty()) {
+            android.widget.Toast.makeText(this, R.string.steps_required, android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        startRun(steps, r.name)
+    }
+
+    /** Create or edit a routine: a name and a list of (dhikr, count) steps. */
+    protected fun showRoutineDialog(existing: Routine?, onSaved: () -> Unit) {
+        val inflater = LayoutInflater.from(this)
+        val view = inflater.inflate(R.layout.dialog_routine, null)
+        val nameInput = view.findViewById<TextInputEditText>(R.id.routineName)
+        val list = view.findViewById<LinearLayout>(R.id.stepsList)
+        nameInput.setText(existing?.name ?: "")
+
+        var dhikrs = db.summaries(0).map { it.dhikr }
+
+        fun renumber() {
+            for (i in 0 until list.childCount) {
+                list.getChildAt(i).findViewById<TextView>(R.id.stepNo).text = "${i + 1}"
+            }
+        }
+
+        fun addRow(step: Step?) {
+            val row = inflater.inflate(R.layout.item_step, list, false)
+            val spinner = row.findViewById<android.widget.Spinner>(R.id.stepDhikr)
+            val count = row.findViewById<android.widget.EditText>(R.id.stepCount)
+            val adapter = android.widget.ArrayAdapter(
+                this, android.R.layout.simple_spinner_item, dhikrs.map { it.name }
+            ).apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+            spinner.adapter = adapter
+            row.tag = dhikrs
+            val idx = step?.let { st -> dhikrs.indexOfFirst { it.id == st.dhikrId } } ?: -1
+            if (idx >= 0) spinner.setSelection(idx)
+            count.setText((step?.count ?: 33).toString())
+            row.findViewById<View>(R.id.stepRemove).setOnClickListener { list.removeView(row); renumber() }
+            list.addView(row)
+            renumber()
+        }
+
+        fun readSteps(): List<Step> = (0 until list.childCount).mapNotNull { i ->
+            val row = list.getChildAt(i)
+            @Suppress("UNCHECKED_CAST")
+            val options = row.tag as List<Dhikr>
+            val pos = row.findViewById<android.widget.Spinner>(R.id.stepDhikr).selectedItemPosition
+            val n = row.findViewById<android.widget.EditText>(R.id.stepCount).text.toString().toIntOrNull() ?: 0
+            val d = options.getOrNull(pos)
+            if (d != null && n > 0) Step(d.id, n.coerceAtMost(999_999)) else null
+        }
+
+        existing?.steps?.forEach { addRow(it) }
+        if (existing == null && dhikrs.isNotEmpty()) addRow(null)
+
+        view.findViewById<View>(R.id.addStep).setOnClickListener {
+            if (dhikrs.isEmpty()) {
+                android.widget.Toast.makeText(this, R.string.need_bubble_first, android.widget.Toast.LENGTH_SHORT).show()
+            } else addRow(null)
+        }
+        view.findViewById<View>(R.id.template).setOnClickListener {
+            // سبحان الله 33 · الحمد لله 33 · الله أكبر 34, creating the bubbles if needed.
+            val tasbih = listOf(
+                Triple("سبحان الله", 33, PALETTE[0]),
+                Triple("الحمد لله", 33, PALETTE[1]),
+                Triple("الله أكبر", 34, PALETTE[2]),
+            ).map { (n, c, col) -> Step(db.findOrCreateDhikr(n, col), c) }
+            dhikrs = db.summaries(0).map { it.dhikr }
+            list.removeAllViews()
+            tasbih.forEach { addRow(it) }
+            if (nameInput.text.isNullOrBlank()) nameInput.setText(R.string.default_routine_name)
+        }
+
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(if (existing == null) R.string.new_routine else R.string.edit_routine)
+            .setView(view)
+            .setPositiveButton(R.string.save, null)
+            .setNeutralButton(R.string.save_and_start, null)
+            .setNegativeButton(android.R.string.cancel, null)
+            .create()
+        dialog.setOnShowListener {
+            fun save(start: Boolean) {
+                val steps = readSteps()
+                if (steps.isEmpty()) {
+                    android.widget.Toast.makeText(this, R.string.steps_required, android.widget.Toast.LENGTH_SHORT).show()
+                    return
+                }
+                val name = nameInput.text?.toString()?.trim().orEmpty()
+                    .ifEmpty { getString(R.string.default_routine_name) }
+                val r = Routine(existing?.id ?: 0, name, steps)
+                db.saveRoutine(r)
+                dialog.dismiss()
+                onSaved()
+                if (start) startRoutine(r)
+            }
+            dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener { save(false) }
+            dialog.getButton(DialogInterface.BUTTON_NEUTRAL).setOnClickListener { save(true) }
+        }
+        dialog.show()
+    }
+
+    protected fun showRevealDialog() {
+        val values = intArrayOf(3, 5, 6, 7, 10, 0)
+        val labels = values.map { if (it == 0) getString(R.string.reveal_always) else getString(R.string.reveal_n, it) }
+            .toTypedArray()
+        val current = values.indexOf(Prefs.reveal(this)).let { if (it < 0) 2 else it }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.reveal_setting)
+            .setSingleChoiceItems(labels, current) { d, which ->
+                Prefs.setReveal(this, values[which])
+                BubbleService.refresh(this)
+                d.dismiss()
+            }
+            .show()
+    }
+
+    // ---------------- layout on any screen ----------------
+
+    /**
+     * Keeps content clear of the status bar, navigation bar and camera cut-out (Android 15
+     * draws apps edge to edge), and centres it with a readable maximum width on tablets
+     * and in landscape.
+     */
+    protected fun fitScreen(root: View, content: View) {
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val bars = insets.getInsets(
+                androidx.core.view.WindowInsetsCompat.Type.systemBars() or
+                    androidx.core.view.WindowInsetsCompat.Type.displayCutout()
+            )
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
+        }
+        val maxWidth = (720 * resources.displayMetrics.density).toInt()
+        val minSide = (16 * resources.displayMetrics.density).toInt()
+        root.addOnLayoutChangeListener { _, l, _, r, _, _, _, _, _ ->
+            val side = maxOf(minSide, ((r - l) - root.paddingLeft - root.paddingRight - maxWidth) / 2)
+            if (content.paddingStart != side || content.paddingEnd != side) {
+                content.setPaddingRelative(side, content.paddingTop, side, content.paddingBottom)
+            }
+        }
     }
 }

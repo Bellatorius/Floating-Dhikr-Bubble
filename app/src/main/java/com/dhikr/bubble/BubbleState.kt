@@ -3,6 +3,8 @@ package com.dhikr.bubble
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import com.dhikr.bubble.data.Routine
+import com.dhikr.bubble.data.Step
 
 /** In-memory view of the running session, shared between the service and the screens. */
 object BubbleState {
@@ -10,15 +12,27 @@ object BubbleState {
         private set
     var dhikrId: Long = -1
         private set
+    /** Taps in the current session (for the current step of a routine). */
     var count: Int = 0
         private set
+    /** Count-down target of the current step, or 0 when counting up. */
+    var target: Int = 0
+        private set
+    /** 0-based step in the routine, and the number of steps (1 for a single dhikr). */
+    var step: Int = 0
+        private set
+    var steps: Int = 1
+        private set
     val running: Boolean get() = sessionId >= 0
+    val countdown: Boolean get() = target > 0
+    val remaining: Int get() = (target - count).coerceAtLeast(0)
 
     private val listeners = LinkedHashSet<() -> Unit>()
     private val main = Handler(Looper.getMainLooper())
 
-    fun set(sessionId: Long, dhikrId: Long, count: Int) {
+    fun set(sessionId: Long, dhikrId: Long, count: Int, target: Int = 0, step: Int = 0, steps: Int = 1) {
         this.sessionId = sessionId; this.dhikrId = dhikrId; this.count = count
+        this.target = target; this.step = step; this.steps = steps
         dispatch()
     }
 
@@ -44,6 +58,10 @@ object Prefs {
     fun vibrationStrength(ctx: Context) = p(ctx).getInt("vibe_strength", 1).coerceIn(0, 2)
     fun setVibrationStrength(ctx: Context, v: Int) = p(ctx).edit().putInt("vibe_strength", v).apply()
 
+    /** When counting down, the bubble shows the number once this many (or fewer) are left. 0 = always. */
+    fun reveal(ctx: Context) = p(ctx).getInt("reveal", 6)
+    fun setReveal(ctx: Context, v: Int) = p(ctx).edit().putInt("reveal", v).apply()
+
     fun language(ctx: Context): String = p(ctx).getString("lang", "") ?: ""
     fun setLanguage(ctx: Context, v: String) = p(ctx).edit().putString("lang", v).apply()
 
@@ -57,4 +75,12 @@ object Prefs {
     fun bubbleX(ctx: Context) = p(ctx).getInt("x", -1)
     fun bubbleY(ctx: Context) = p(ctx).getInt("y", -1)
     fun setBubblePos(ctx: Context, x: Int, y: Int) = p(ctx).edit().putInt("x", x).putInt("y", y).apply()
+
+    /** The running routine, so it survives the service being restarted by the system. */
+    fun saveRun(ctx: Context, steps: List<Step>, index: Int, name: String) = p(ctx).edit()
+        .putString("run_steps", Routine.encode(steps)).putInt("run_index", index).putString("run_name", name).apply()
+    fun runSteps(ctx: Context): List<Step> = Routine.decode(p(ctx).getString("run_steps", "") ?: "")
+    fun runIndex(ctx: Context) = p(ctx).getInt("run_index", 0)
+    fun runName(ctx: Context) = p(ctx).getString("run_name", "") ?: ""
+    fun clearRun(ctx: Context) = p(ctx).edit().remove("run_steps").remove("run_index").remove("run_name").apply()
 }

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingTop="4dp"
+    android:paddingBottom="4dp">
+
+    <TextView
+        android:id="@+id/stepNo"
+        android:layout_width="24dp"
+        android:layout_height="wrap_content"
+        android:alpha="0.6"
+        android:textAppearance="?attr/textAppearanceLabelLarge" />
+
+    <Spinner
+        android:id="@+id/stepDhikr"
+        android:layout_width="0dp"
+        android:layout_height="48dp"
+        android:layout_weight="1"
+        android:minWidth="96dp" />
+
+    <EditText
+        android:id="@+id/stepCount"
+        android:layout_width="72dp"
+        android:layout_height="48dp"
+        android:gravity="center"
+        android:hint="@string/count_hint"
+        android:importantForAutofill="no"
+        android:inputType="number"
+        android:maxLength="6" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/stepRemove"
+        style="@style/Widget.Material3.Button.TextButton"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:contentDescription="@string/remove"
+        android:insetTop="0dp"
+        android:insetBottom="0dp"
+        android:minWidth="0dp"
+        android:padding="0dp"
+        android:text="✕" />
+</LinearLayout>

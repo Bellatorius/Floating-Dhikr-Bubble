@@ -29,6 +29,7 @@ class MainActivity : BaseActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         setSupportActionBar(findViewById<MaterialToolbar>(R.id.toolbar))
+        fitScreen(findViewById(R.id.root), findViewById(R.id.content))
 
         list = findViewById(R.id.list)
         empty = findViewById(R.id.emptyText)
@@ -40,6 +41,9 @@ class MainActivity : BaseActivity() {
         findViewById<MaterialButton>(R.id.stopBtn).setOnClickListener { stopBubble(); refresh() }
         findViewById<ExtendedFloatingActionButton>(R.id.addFab).setOnClickListener {
             showDhikrDialog(null) { refresh() }
+        }
+        findViewById<MaterialButton>(R.id.addRoutine).setOnClickListener {
+            showRoutineDialog(null) { refresh() }
         }
     }
 
@@ -69,6 +73,7 @@ class MainActivity : BaseActivity() {
             true
         }
         R.id.vibration_strength -> { showVibrationDialog(); true }
+        R.id.reveal -> { showRevealDialog(); true }
         R.id.size -> { showSizeDialog(); true }
         R.id.language -> { showLanguageDialog(); true }
         else -> super.onOptionsItemSelected(item)
@@ -84,7 +89,14 @@ class MainActivity : BaseActivity() {
             activeCard.visibility = View.VISIBLE
             val count = if (BubbleState.sessionId == active.id) BubbleState.count else active.count
             activeTitle.text = activeDhikr.name
-            activeText.text = getString(R.string.active_session_count, nf.format(count))
+            activeText.text = if (BubbleState.sessionId == active.id && BubbleState.countdown) {
+                getString(
+                    R.string.active_countdown, nf.format(BubbleState.remaining),
+                    nf.format(BubbleState.step + 1), nf.format(BubbleState.steps)
+                )
+            } else {
+                getString(R.string.active_session_count, nf.format(count))
+            }
             activeDot.background = circle(activeDhikr.color)
             activeDot.text = activeDhikr.name.take(1)
             activeCard.setOnClickListener { openDetail(activeDhikr.id) }
@@ -93,6 +105,7 @@ class MainActivity : BaseActivity() {
         }
 
         empty.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.bubblesTitle).visibility = if (items.isEmpty()) View.GONE else View.VISIBLE
         list.removeAllViews()
         val inflater = LayoutInflater.from(this)
         items.forEach { s ->
@@ -108,10 +121,33 @@ class MainActivity : BaseActivity() {
             btn.setText(if (running) R.string.stop else R.string.start)
             btn.setIconResource(if (running) R.drawable.ic_stop else R.drawable.ic_play)
             btn.setOnClickListener {
-                if (running) { stopBubble(); refresh() } else startBubble(s.dhikr.id)
+                if (running) { stopBubble(); refresh() } else askAndStart(s.dhikr)
             }
             row.setOnClickListener { openDetail(s.dhikr.id) }
             list.addView(row)
+        }
+
+        // Routines
+        val routines = db.routines()
+        val routinesList = findViewById<LinearLayout>(R.id.routinesList)
+        findViewById<View>(R.id.routinesEmpty).visibility = if (routines.isEmpty()) View.VISIBLE else View.GONE
+        routinesList.removeAllViews()
+        routines.forEach { r ->
+            val row = inflater.inflate(R.layout.item_routine, routinesList, false)
+            row.findViewById<TextView>(R.id.name).text = r.name
+            row.findViewById<TextView>(R.id.sub).text = routineSummary(r, nf)
+            row.findViewById<MaterialButton>(R.id.startBtn).setOnClickListener { startRoutine(r) }
+            row.setOnClickListener { showRoutineDialog(r) { refresh() } }
+            row.setOnLongClickListener {
+                com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                    .setTitle(getString(R.string.delete_title, r.name))
+                    .setMessage(R.string.delete_routine_message)
+                    .setPositiveButton(R.string.delete) { _, _ -> db.deleteRoutine(r.id); refresh() }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+                true
+            }
+            routinesList.addView(row)
         }
     }
 
