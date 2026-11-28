@@ -25,6 +25,9 @@ jobs:
           gradle-version: "8.11.1"
 
       - name: Build APK
+        env:
+          # Poke server address, set as a repository variable (Settings > Variables > Actions).
+          POKE_SERVER: ${{ vars.POKE_SERVER }}
         run: gradle assembleRelease --stacktrace --no-daemon
 
       - name: Name the APK

@@ -320,6 +320,30 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "dhikr.db", n
     }
 
     /** Removes the most recent tap of a session (undo). Returns true if one was removed. */
+    /**
+     * Saves a finished session in one go (a poke bubble), without touching the session that
+     * may be running in the main bubble. [taps] are the tap times.
+     */
+    fun addFinishedSession(dhikrId: Long, taps: List<Long>) {
+        if (taps.isEmpty()) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val sid = db.insert("session", null, ContentValues().apply {
+                put("dhikr_id", dhikrId); put("started_at", taps.first()); put("ended_at", taps.last())
+                put("count", taps.size)
+            })
+            taps.forEach { ts ->
+                db.insert("click", null, ContentValues().apply {
+                    put("session_id", sid); put("dhikr_id", dhikrId); put("ts", ts)
+                })
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     fun undoClick(sessionId: Long): Boolean {
         val db = writableDatabase
         db.beginTransaction()

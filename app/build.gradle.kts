@@ -15,6 +15,9 @@ android {
         targetSdk = 35
         versionCode = ciRun
         versionName = "1.0.$ciRun"
+        // Address of the poke server (server/). Empty = accounts and pokes are turned off.
+        val pokeServer = (System.getenv("POKE_SERVER") ?: project.findProperty("pokeServer") as String? ?: "").trim()
+        buildConfigField("String", "POKE_SERVER", "\"$pokeServer\"")
     }
 
     signingConfigs {
@@ -59,4 +62,8 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")
+    // Push messages for pokes. Set up at run time from the poke server, so there is no
+    // google-services.json and no Google Services Gradle plugin.
+    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
+    implementation("com.google.firebase:firebase-messaging")
 }

@@ -577,44 +577,8 @@ class BubbleService : Service() {
 
     // ---------------- feedback ----------------
 
-    private val vibrator: Vibrator by lazy {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            (getSystemService(VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
-        } else {
-            @Suppress("DEPRECATION")
-            getSystemService(VIBRATOR_SERVICE) as Vibrator
-        }
-    }
-
-    /**
-     * Vibrates for a tap (pattern == null) or with a pattern.
-     * Uses the ALARM usage: Android silently drops "touch" vibrations from apps that are not on
-     * screen, and when the phone's touch-vibration setting is off. Alarm vibrations always play.
-     */
-    private fun vibrate(pattern: LongArray?) {
-        if (!Prefs.vibrate(this)) return
-        val vib = vibrator
-        if (!vib.hasVibrator()) return
-        val strength = Prefs.vibrationStrength(this)
-        val ms = longArrayOf(25, 45, 80)[strength]
-        val amp = if (vib.hasAmplitudeControl()) intArrayOf(140, 210, 255)[strength] else VibrationEffect.DEFAULT_AMPLITUDE
-        val effect = if (pattern == null) VibrationEffect.createOneShot(ms, amp)
-        else VibrationEffect.createWaveform(pattern, -1)
-        try {
-            if (Build.VERSION.SDK_INT >= 33) {
-                vib.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM))
-            } else {
-                val attrs = AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ALARM)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .build()
-                @Suppress("DEPRECATION")
-                vib.vibrate(effect, attrs)
-            }
-        } catch (_: Exception) {
-            try { vib.vibrate(effect) } catch (_: Exception) {}
-        }
-    }
+    /** Vibrates for a tap (pattern == null) or with a pattern. See [Haptics]. */
+    private fun vibrate(pattern: LongArray?) = Haptics.vibrate(this, pattern)
 
     // ---------------- notification ----------------
 

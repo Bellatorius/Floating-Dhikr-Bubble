@@ -40,6 +40,19 @@ class BubbleView(context: Context) : View(context) {
     var reveal: Int = 6
         set(v) { field = v; invalidate() }
 
+    /**
+     * A small mark in the top corner (a poke bubble shows a hand pointing at you). The circle
+     * shrinks a little to make room for it.
+     */
+    var badge: String? = null
+        set(v) { field = v; cache = null; invalidate() }
+    /** Shown instead of the number while the bubble is held (a poke shows who sent it). */
+    var holdText: String? = null
+        set(v) { field = v; invalidate() }
+
+    private val badgeFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+    private val badgeRim = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(60, 0, 0, 0) }
+
     private val leftToGo: Int get() = (countdown - count).coerceAtLeast(0)
     /** The number to show: what is left when counting down, otherwise the count. */
     private val number: Int get() = if (countdown > 0) leftToGo else count
@@ -133,10 +146,13 @@ class BubbleView(context: Context) : View(context) {
     }
 
     override fun onDraw(canvas: Canvas) {
-        val cx = width / 2f
-        val cy = height / 2f
         val pad = 4f * density
-        val r = minOf(width, height) / 2f - pad
+        val full = minOf(width, height) / 2f - pad
+        val b = badge
+        // With a badge, the circle moves to the bottom-left and the badge sits top-right.
+        val r = if (b != null) full * 0.84f else full
+        val cx = if (b != null) pad + r else width / 2f
+        val cy = if (b != null) height - pad - r else height / 2f
 
         canvas.drawCircle(cx, cy + 1.5f * density, r, shadow)
         val dim = done || announcement != null || (showingCount && show != Dhikr.SHOW_COUNT && !revealed)
@@ -162,6 +178,11 @@ class BubbleView(context: Context) : View(context) {
         }
 
         val ann = announcement
+        val hold = holdText
+        when {
+            done -> Unit
+            hold != null && showingCount -> { drawWrapped(canvas, hold, cx, cy, inner); drawBadge(canvas, full, pad); return }
+        }
         when {
             done -> drawSingleLine(canvas, "\u2713", cx, cy, inner * 1.1f, inner * 1.5f)
             ann != null -> drawWrapped(canvas, ann, cx, cy, inner)
@@ -171,6 +192,17 @@ class BubbleView(context: Context) : View(context) {
             show == Dhikr.SHOW_SYMBOL -> drawSingleLine(canvas, symbol.ifBlank { Dhikr.DEFAULT_SYMBOL }, cx, cy, inner * 1.05f, inner * 1.5f)
             else -> drawWrapped(canvas, label.ifBlank { "•" }, cx, cy, inner)
         }
+        drawBadge(canvas, full, pad)
+    }
+
+    private fun drawBadge(canvas: Canvas, full: Float, pad: Float) {
+        val b = badge ?: return
+        val br = full * 0.36f
+        val bx = width - pad - br
+        val by = pad + br
+        canvas.drawCircle(bx, by + density, br, badgeRim)
+        canvas.drawCircle(bx, by, br, badgeFill)
+        drawSingleLine(canvas, b, bx, by, br * 1.25f, br * 1.6f)
     }
 
     private fun drawSingleLine(canvas: Canvas, s: String, cx: Float, cy: Float, startSize: Float, maxWidth: Float) {

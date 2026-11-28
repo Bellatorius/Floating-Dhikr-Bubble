@@ -54,6 +54,8 @@ class MainActivity : BaseActivity() {
         resumeBubbleIfNeeded()
         refresh()
         showLastCrashIfAny()
+        com.dhikr.bubble.poke.Pokes.sync(this)
+        com.dhikr.bubble.poke.Push.register(this)
     }
 
     override fun onPause() {
@@ -76,6 +78,7 @@ class MainActivity : BaseActivity() {
         }
         R.id.vibration_strength -> { showVibrationDialog(); true }
         R.id.reveal -> { showRevealDialog(); true }
+        R.id.pokes -> { startActivity(Intent(this, com.dhikr.bubble.poke.PokeActivity::class.java)); true }
         R.id.reminders -> { showRemindersDialog(); true }
         R.id.size -> { showSizeDialog(); true }
         R.id.language -> { showLanguageDialog(); true }

@@ -16,6 +16,8 @@ class DhikrApp : Application() {
             CrashLog.record(this, error)
             previous?.uncaughtException(thread, error)
         }
+        // Push messages for pokes can wake the app; Firebase must be ready before they arrive.
+        com.dhikr.bubble.poke.Push.initFromCache(this)
     }
 }
 

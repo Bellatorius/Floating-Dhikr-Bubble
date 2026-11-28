@@ -83,6 +83,11 @@ Dependencies: androidx core-ktx, appcompat, material. Lint does not fail the bui
 | `BarChartView.kt` | Small custom bar chart. |
 | `data/Adhkar.kt` | Built-in adhkar (text + usual count) and routines. They are added on first launch, and for existing users in the v6 migration, matched by name. |
 | `Reminders.kt` | Random reminders: schedules an exact alarm at a random time inside the active hours; `ReminderReceiver` pops a count-down bubble (1 or 3 times) and schedules the next one. Rescheduled on boot and app update. |
+| `Haptics.kt` | Vibration (ALARM usage), shared by both bubble services. |
+| `poke/Api.kt` | HTTP client for the poke server (`BuildConfig.POKE_SERVER`), `Account` (token on the phone), `Person`, `Poke`. |
+| `poke/Pokes.kt` | Receiving pokes (dedup by id, history, inbox sync on app open), Firebase set up at run time from the server's `/config` (no google-services.json), `DhikrMessagingService`. |
+| `poke/PokeService.kt` | Second foreground service: the poke bubble (🫵 badge, pink). Sits under the main bubble if one runs. Tap counts down, hold shows the sender, drag to ✕ dismisses. Queue saved in prefs. Finished pokes are saved as a normal session. |
+| `poke/PokeActivity.kt`, `poke/AccountActivity.kt` | People list (add by phone, poke, block, remove), received pokes, sign in / create account, sign out, delete account. |
 | `DhikrApp.kt` | Application class: stores uncaught crashes (shown on next launch), app language helpers. |
 
 Resources: `res/values/strings.xml` (English) and `res/values-ar/strings.xml` (Arabic) must
@@ -104,6 +109,17 @@ it to itself on Android 12 and older (`withAppLocale()`).
   Exact alarms (`USE_EXACT_ALARM`) are what allow the service to start from the background.
 - Vibration uses the ALARM usage on purpose: Android drops touch-type vibrations from apps
   that aren't on screen.
+
+## Accounts and pokes (server)
+
+`server/` is a Cloudflare Worker with a D1 database; see `server/README.md`. The app reads
+the server address at build time from `POKE_SERVER` (env, CI repository variable) or
+`pokeServer` in `gradle.properties`. Empty = the Poke screen says pokes aren't set up.
+Pushes use Firebase Cloud Messaging, but the service-account key lives only in the Worker
+secret `FCM_SERVICE_ACCOUNT`, never in the repo. Sign-in is phone + password (the owner
+chose this over SMS codes to keep it free), so phone numbers are not verified.
+
+To test locally: `npm run dev` in `server/`, build with `POKE_SERVER=http://10.0.2.2:8787`.
 
 ## Open issues and unverified behaviour
 
