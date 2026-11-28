@@ -21,7 +21,7 @@ data class Dhikr(
         const val SHOW_COUNT = "count"
         const val SHOW_EMPTY = "empty"
         const val SHOW_SYMBOL = "symbol"
-        const val DEFAULT_SYMBOL = "ﷲ" // ﷲ
+        const val DEFAULT_SYMBOL = "۞" // Rub el Hizb
     }
 }
 
@@ -36,7 +36,7 @@ data class Session(
 )
 
 /** Plain SQLite storage: bubbles (dhikr), sessions, and one row per tap (click). */
-class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "dhikr.db", null, 3) {
+class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "dhikr.db", null, 4) {
 
     companion object {
         @Volatile private var instance: Db? = null
@@ -69,9 +69,13 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "dhikr.db", n
             db.execSQL("ALTER TABLE dhikr ADD COLUMN show TEXT NOT NULL DEFAULT 'name'")
             db.execSQL("ALTER TABLE dhikr ADD COLUMN symbol TEXT NOT NULL DEFAULT '${Dhikr.DEFAULT_SYMBOL}'")
         }
-        if (oldVersion < 3) {
-            // The written-word symbol was removed; move any bubble using it to the default.
-            db.execSQL("UPDATE dhikr SET symbol = ? WHERE symbol = ?", arrayOf<Any>(Dhikr.DEFAULT_SYMBOL, "الله"))
+        if (oldVersion < 4) {
+            // The Allah word and its ligature (which phones draw as the word) were removed
+            // from the symbol choices; move any bubble using them to the default.
+            db.execSQL(
+                "UPDATE dhikr SET symbol = ? WHERE symbol IN (?, ?)",
+                arrayOf<Any>(Dhikr.DEFAULT_SYMBOL, "الله", "ﷲ")
+            )
         }
     }
 

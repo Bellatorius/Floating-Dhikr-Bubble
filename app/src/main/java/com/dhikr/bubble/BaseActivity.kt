@@ -43,12 +43,11 @@ val PALETTE = intArrayOf(
 
 /** Symbols the bubble can show instead of the name. */
 val SYMBOLS = listOf(
-    "ﷲ",                   // Allah ligature
-    "۞",                   // Rub el Hizb
-    "☪",                   // star and crescent
-    "📿",             // prayer beads emoji
-    "🕌",             // mosque emoji
-    "✦",                   // four-pointed star
+    "۞", // Rub el Hizb
+    "☪", // star and crescent
+    "📿", // prayer beads emoji
+    "🕌", // mosque emoji
+    "✦", // four-pointed star
 )
 
 val PRESETS = listOf(
