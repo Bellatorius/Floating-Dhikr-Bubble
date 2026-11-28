@@ -24,12 +24,20 @@ and tap the bubble from anywhere on your phone to count.
    number, e.g. سبحان الله 33 · الحمد لله 33 · الله أكبر 34. The **after-prayer tasbih** button
    fills that in for you. When one dhikr reaches 0, the bubble shows the next one's name,
    vibrates and starts counting it down. After the last one it shows ✓ and closes.
-5. In the app, tap a bubble to see its statistics:
+5. **Random reminders** (menu → Random reminders): the bubble pops up by itself at random
+   times with a dhikr to say **once or 3 times**. You choose how often (about every 15 min to
+   3 hours), the hours it may appear (e.g. 8:00–22:00), and which adhkar. Tap it to count
+   down. If you ignore it, it goes away after 1½ minutes.
+6. In the app, tap a bubble to see its statistics:
    - Today, yesterday, this week, last week, this month, this year, all time
    - Number of sessions, average per session, best session, average per active day
    - Current and longest streak, active days, best day
    - Bar charts for the last 7 days, the last 30 days, weeks and months, plus taps by time of day
    - Every session with its date, length and count. Long-press a session to delete it.
+
+The app comes with **18 common adhkar** (تسبيح، تحميد، تكبير، استغفار، الصلاة على النبي ﷺ،
+أذكار الصباح والمساء…), each with its usual count, and three ready routines: تسبيح بعد الصلاة,
+أذكار الصباح والمساء and الباقيات الصالحات. You can edit or delete any of them.
 
 The app is in **English and Arabic** (menu → Language), and follows your phone's
 language by default. The menu also has vibration on/off, vibration strength and bubble size.
@@ -50,9 +58,19 @@ new version installs over the old one and keeps your data. This key is public on
 like Android's debug key. It is only there so updates install smoothly. It is not meant
 for a Play Store release.
 
+## Test on a Windows PC (no phone needed)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\setup-emulator.ps1   # once: JDK, Android SDK, emulator (~2.5 GB)
+powershell -ExecutionPolicy Bypass -File tools\run-emulator.ps1     # build, start emulator, install, open
+powershell -ExecutionPolicy Bypass -File tools\run-emulator.ps1 -Latest   # use the newest GitHub release instead
+```
+
+In the emulator the mouse acts as your finger (click = tap, hold = long press, drag = drag).
+
 ## Build locally
 
-You need JDK 17 and the Android SDK:
+After `tools\setup-emulator.ps1` (or with your own JDK 17 + Android SDK):
 
 ```bash
 gradle assembleRelease

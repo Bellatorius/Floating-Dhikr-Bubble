@@ -76,6 +76,28 @@ object Prefs {
     fun bubbleY(ctx: Context) = p(ctx).getInt("y", -1)
     fun setBubblePos(ctx: Context, x: Int, y: Int) = p(ctx).edit().putInt("x", x).putInt("y", y).apply()
 
+    // ---- random reminders ----
+    fun remindOn(ctx: Context) = p(ctx).getBoolean("remind_on", false)
+    fun setRemindOn(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean("remind_on", v).apply()
+    /** How many times to say the dhikr: 1 or 3. */
+    fun remindTimes(ctx: Context) = p(ctx).getInt("remind_times", 3)
+    fun setRemindTimes(ctx: Context, v: Int) = p(ctx).edit().putInt("remind_times", v).apply()
+    /** Average minutes between reminders. */
+    fun remindEvery(ctx: Context) = p(ctx).getInt("remind_every", 60)
+    fun setRemindEvery(ctx: Context, v: Int) = p(ctx).edit().putInt("remind_every", v).apply()
+    /** Active hours, 0..23; reminders only come between [remindFrom] and [remindTo]. */
+    fun remindFrom(ctx: Context) = p(ctx).getInt("remind_from", 8)
+    fun remindTo(ctx: Context) = p(ctx).getInt("remind_to", 22)
+    fun setRemindHours(ctx: Context, from: Int, to: Int) =
+        p(ctx).edit().putInt("remind_from", from).putInt("remind_to", to).apply()
+    /** Bubble ids to pick from; empty = all bubbles. */
+    fun remindDhikrs(ctx: Context): Set<Long> =
+        (p(ctx).getString("remind_ids", "") ?: "").split(',').mapNotNull { it.toLongOrNull() }.toSet()
+    fun setRemindDhikrs(ctx: Context, ids: Set<Long>) =
+        p(ctx).edit().putString("remind_ids", ids.joinToString(",")).apply()
+    fun remindNext(ctx: Context) = p(ctx).getLong("remind_next", 0)
+    fun setRemindNext(ctx: Context, v: Long) = p(ctx).edit().putLong("remind_next", v).apply()
+
     /** The running routine, so it survives the service being restarted by the system. */
     fun saveRun(ctx: Context, steps: List<Step>, index: Int, name: String) = p(ctx).edit()
         .putString("run_steps", Routine.encode(steps)).putInt("run_index", index).putString("run_name", name).apply()

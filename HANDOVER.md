@@ -17,14 +17,17 @@ The UI is in English and Arabic (RTL).
 ## The development environment
 
 - Windows 11, project folder `H:\Claude Projects\Bubble counter`.
-- **There is no JDK or Android SDK on this machine.** Nothing is compiled locally. Every build
-  runs in GitHub Actions, so a push to `main` is how you find out whether the code compiles.
+- At first there was **no JDK or Android SDK** on this machine, and every build ran in GitHub
+  Actions. `tools/setup-emulator.ps1` installs a private JDK 17, Android SDK, Gradle 8.11.1 and
+  an emulator named `DhikrTest` under `%LOCALAPPDATA%\Android`. If `%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`
+  exists, it has been run, and you can build and test locally with `tools/run-emulator.ps1`
+  (add `-Latest` to install the newest GitHub release, `-Screenshot x.png` to capture the screen).
 - Tools present: `git`, `gh` (logged in as `Bellatorius`, with `repo` and `workflow` scopes),
   Python 3.13 (with the `cryptography` package, used once to make the signing key).
 - Git identity is set **in this repo only**: the owner's name plus their GitHub
   `noreply` address, so their private email never lands in the public history.
-- The app has never been run on an emulator here. The owner tests on their own phone
-  by installing the APK from Releases.
+- The owner tests on their phone with the APK from Releases. The emulator lets an agent
+  install the APK and check the screens with `adb` and screenshots before the owner does.
 
 ## Rules from the owner
 
@@ -69,7 +72,7 @@ Dependencies: androidx core-ktx, appcompat, material. Lint does not fail the bui
 
 | File | What it does |
 |---|---|
-| `data/Db.kt` | SQLite (no Room). Tables `dhikr`, `session`, `click` (one row per tap, used for all stats), `routine`. Data classes `Dhikr`, `Session`, `Step`, `Routine`. Schema version 5; `onUpgrade` migrates from every older version. |
+| `data/Db.kt` | SQLite (no Room). Tables `dhikr`, `session`, `click` (one row per tap, used for all stats), `routine`. Data classes `Dhikr`, `Session`, `Step`, `Routine`. Schema version 6; `onUpgrade` migrates from every older version. |
 | `data/Stats.kt` | Turns per-day counts into today/week/month/year, streaks, best day, chart bars. Week start follows the locale. |
 | `BubbleService.kt` | Foreground service (`specialUse`) that owns the overlay window. Touch handling (tap, hold, drag, drop on ✕), countdown and routine steps, vibration, notification with Undo/End. |
 | `BubbleView.kt` | Draws the bubble: name (wrapped to fill the circle), count, nothing, or a symbol; progress ring; count-down number for the last N; "next dhikr" announcement; ✓ when done. |
@@ -78,6 +81,8 @@ Dependencies: androidx core-ktx, appcompat, material. Lint does not fail the bui
 | `MainActivity.kt` | List of bubbles and routines, the running-session card, the menu. |
 | `DetailActivity.kt` | Statistics, charts and session history for one bubble. |
 | `BarChartView.kt` | Small custom bar chart. |
+| `data/Adhkar.kt` | Built-in adhkar (text + usual count) and routines. They are added on first launch, and for existing users in the v6 migration, matched by name. |
+| `Reminders.kt` | Random reminders: schedules an exact alarm at a random time inside the active hours; `ReminderReceiver` pops a count-down bubble (1 or 3 times) and schedules the next one. Rescheduled on boot and app update. |
 | `DhikrApp.kt` | Application class: stores uncaught crashes (shown on next launch), app language helpers. |
 
 Resources: `res/values/strings.xml` (English) and `res/values-ar/strings.xml` (Arabic) must
@@ -94,6 +99,9 @@ it to itself on Android 12 and older (`withAppLocale()`).
   vibrates. After the last step, the bubble shows ✓ and closes.
 - While counting down, the bubble shows its usual face (name, symbol or nothing) until only
   `Prefs.reveal` taps are left (default 6, set in the menu). Then it shows the remaining number.
+- A reminder bubble shows the dhikr's name for 3.5 s, then the number left. If nobody taps
+  it for 90 s it closes, and an untouched reminder leaves no empty session in the stats.
+  Exact alarms (`USE_EXACT_ALARM`) are what allow the service to start from the background.
 - Vibration uses the ALARM usage on purpose: Android drops touch-type vibrations from apps
   that aren't on screen.
 
@@ -103,6 +111,9 @@ it to itself on Android 12 and older (`withAppLocale()`).
   path that opens the app was found. Touch handling was hardened and a crash recorder was added.
   If it happens again, ask for the text from the "Something went wrong" dialog and the
   phone model.
+- Random reminders depend on Android letting an exact alarm start the bubble from the
+  background. Some phone makers (Xiaomi, Huawei, some Samsung modes) kill background apps
+  and may need battery optimisation turned off for the app.
 - None of these have been checked on a real device by the developer: the vibration fix,
   long-name wrapping, Arabic layout, routines, countdown, and the layout on tablets and in
   landscape. They compile in CI, and the owner tests them.

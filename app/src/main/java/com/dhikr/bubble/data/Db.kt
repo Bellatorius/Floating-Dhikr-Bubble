@@ -52,7 +52,7 @@ data class Session(
 )
 
 /** Plain SQLite storage: bubbles (dhikr), sessions, and one row per tap (click). */
-class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "dhikr.db", null, 5) {
+class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "dhikr.db", null, 6) {
 
     companion object {
         @Volatile private var instance: Db? = null
@@ -79,6 +79,38 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "dhikr.db", n
         db.execSQL("CREATE INDEX idx_click_session ON click(session_id)")
         db.execSQL("CREATE INDEX idx_session_dhikr ON session(dhikr_id)")
         createRoutineTable(db)
+        seed(db)
+    }
+
+    /** Adds the built-in adhkar and routines that are not there yet (matched by name). */
+    private fun seed(db: SQLiteDatabase) {
+        val ids = HashMap<String, Long>()
+        db.rawQuery("SELECT id, name FROM dhikr", null).use { c ->
+            while (c.moveToNext()) ids[c.getString(1)] = c.getLong(0)
+        }
+        val now = System.currentTimeMillis()
+        Adhkar.ALL.forEachIndexed { i, t ->
+            if (t.text !in ids) {
+                ids[t.text] = db.insert("dhikr", null, ContentValues().apply {
+                    put("name", t.text)
+                    put("color", com.dhikr.bubble.PALETTE[i % com.dhikr.bubble.PALETTE.size])
+                    put("target", t.count)
+                    put("created_at", now + i)
+                    put("show", Adhkar.showFor(t.text))
+                    put("symbol", Dhikr.DEFAULT_SYMBOL)
+                })
+            }
+        }
+        val routineNames = HashSet<String>()
+        db.rawQuery("SELECT name FROM routine", null).use { c -> while (c.moveToNext()) routineNames += c.getString(0) }
+        Adhkar.ROUTINES.forEachIndexed { i, (name, steps) ->
+            if (name !in routineNames) {
+                val encoded = Routine.encode(steps.mapNotNull { t -> ids[t.text]?.let { Step(it, t.count) } })
+                db.insert("routine", null, ContentValues().apply {
+                    put("name", name); put("steps", encoded); put("created_at", now + i)
+                })
+            }
+        }
     }
 
     private fun createRoutineTable(db: SQLiteDatabase) {
@@ -102,6 +134,12 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "dhikr.db", n
             )
         }
         if (oldVersion < 5) createRoutineTable(db)
+        if (oldVersion < 6) seed(db)
+    }
+
+    /** Removes a session that has no taps (an ignored reminder). */
+    fun deleteSessionIfEmpty(id: Long) {
+        writableDatabase.delete("session", "id = ? AND count = 0", arrayOf(id.toString()))
     }
 
     // ---------- routines ----------

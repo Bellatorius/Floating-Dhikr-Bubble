@@ -115,6 +115,20 @@
     <string name="reveal_setting">إظهار الرقم في آخر…</string>
     <string name="reveal_n">%1$d ضغطات</string>
     <string name="reveal_always">دائمًا</string>
+    <string name="reminders">تذكير عشوائي</string>
+    <string name="remind_on">إظهار الفقاعة في أوقات عشوائية</string>
+    <string name="remind_explain">تظهر الفقاعة وحدها مع ذكر لتقوله. اضغطها للعدّ التنازلي، وإن تجاهلتها تختفي بعد دقيقة ونصف.</string>
+    <string name="remind_times">قُله</string>
+    <string name="remind_every">تقريبًا كل</string>
+    <string name="every_min">%1$s دقيقة</string>
+    <string name="remind_hours">فقط بين</string>
+    <string name="remind_which">أي الأذكار</string>
+    <string name="remind_all">كل الأذكار</string>
+    <string name="remind_some">%1$s مختارة</string>
+    <string name="remind_try">جرّبه الآن</string>
+    <string name="remind_next">التذكير القادم حوالي %1$s</string>
+    <string name="remind_busy">هناك جلسة جارية، أو أن الفقاعة غير مسموح لها بالظهور فوق التطبيقات.</string>
+    <string name="reminder_say">قل %1$d مرات: %2$s</string>
     <plurals name="days">
         <item quantity="zero">%s يوم</item>
         <item quantity="one">يوم واحد</item>
@@ -122,5 +136,21 @@
         <item quantity="few">%s أيام</item>
         <item quantity="many">%s يومًا</item>
         <item quantity="other">%s يوم</item>
+    </plurals>
+    <plurals name="times">
+        <item quantity="zero">%s مرة</item>
+        <item quantity="one">مرة واحدة</item>
+        <item quantity="two">مرتين</item>
+        <item quantity="few">%s مرات</item>
+        <item quantity="many">%s مرة</item>
+        <item quantity="other">%s مرة</item>
+    </plurals>
+    <plurals name="every_hours">
+        <item quantity="zero">%s ساعة</item>
+        <item quantity="one">ساعة</item>
+        <item quantity="two">ساعتين</item>
+        <item quantity="few">%s ساعات</item>
+        <item quantity="many">%s ساعة</item>
+        <item quantity="other">%s ساعة</item>
     </plurals>
 </resources>

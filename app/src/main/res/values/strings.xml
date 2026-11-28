@@ -115,8 +115,30 @@
     <string name="reveal_setting">Show the number for the last…</string>
     <string name="reveal_n">%1$d taps</string>
     <string name="reveal_always">Always</string>
+    <string name="reminders">Random reminders</string>
+    <string name="remind_on">Pop up the bubble at random times</string>
+    <string name="remind_explain">The bubble appears by itself with a dhikr to say. Tap it to count down. If you ignore it, it goes away after 1½ minutes.</string>
+    <string name="remind_times">Say it</string>
+    <string name="remind_every">About every</string>
+    <string name="every_min">%1$s min</string>
+    <string name="remind_hours">Only between</string>
+    <string name="remind_which">Which adhkar</string>
+    <string name="remind_all">All adhkar</string>
+    <string name="remind_some">%1$s chosen</string>
+    <string name="remind_try">Try it now</string>
+    <string name="remind_next">Next reminder around %1$s</string>
+    <string name="remind_busy">A session is already running, or the bubble is not allowed over other apps.</string>
+    <string name="reminder_say">Say %1$d×: %2$s</string>
     <plurals name="days">
         <item quantity="one">%s day</item>
         <item quantity="other">%s days</item>
+    </plurals>
+    <plurals name="times">
+        <item quantity="one">once</item>
+        <item quantity="other">%s times</item>
+    </plurals>
+    <plurals name="every_hours">
+        <item quantity="one">hour</item>
+        <item quantity="other">%s hours</item>
     </plurals>
 </resources>

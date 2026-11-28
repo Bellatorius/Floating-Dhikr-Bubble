@@ -30,6 +30,7 @@ class MainActivity : BaseActivity() {
         setContentView(R.layout.activity_main)
         setSupportActionBar(findViewById<MaterialToolbar>(R.id.toolbar))
         fitScreen(findViewById(R.id.root), findViewById(R.id.content))
+        Reminders.ensureScheduled(this)
 
         list = findViewById(R.id.list)
         empty = findViewById(R.id.emptyText)
@@ -74,6 +75,7 @@ class MainActivity : BaseActivity() {
         }
         R.id.vibration_strength -> { showVibrationDialog(); true }
         R.id.reveal -> { showRevealDialog(); true }
+        R.id.reminders -> { showRemindersDialog(); true }
         R.id.size -> { showSizeDialog(); true }
         R.id.language -> { showLanguageDialog(); true }
         else -> super.onOptionsItemSelected(item)

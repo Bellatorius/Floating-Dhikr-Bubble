@@ -52,10 +52,7 @@ val SYMBOLS = listOf(
     "✦", // four-pointed star
 )
 
-val PRESETS = listOf(
-    "سبحان الله", "الحمد لله", "الله أكبر", "لا إله إلا الله",
-    "أستغفر الله", "لا حول ولا قوة إلا بالله", "اللهم صل على محمد",
-)
+val PRESETS: List<String> = com.dhikr.bubble.data.Adhkar.ALL.map { it.text }
 
 fun startOfToday(): Long = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
@@ -148,7 +145,10 @@ abstract class BaseActivity : AppCompatActivity() {
             PRESETS.forEach { p ->
                 presets.addView(Chip(this).apply {
                     text = p
-                    setOnClickListener { name.setText(p); name.setSelection(p.length) }
+                    setOnClickListener {
+                        name.setText(p); name.setSelection(p.length)
+                        com.dhikr.bubble.data.Adhkar.ALL.firstOrNull { it.text == p }?.let { target.setText(it.count.toString()) }
+                    }
                 })
             }
         } else {
@@ -417,6 +417,122 @@ abstract class BaseActivity : AppCompatActivity() {
                 BubbleService.refresh(this)
                 d.dismiss()
             }
+            .show()
+    }
+
+    // ---------------- random reminders ----------------
+
+    protected fun showRemindersDialog() {
+        val inflater = LayoutInflater.from(this)
+        val view = inflater.inflate(R.layout.dialog_reminders, null)
+        val on = view.findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.remindOn)
+        val timesGroup = view.findViewById<ChipGroup>(R.id.timesGroup)
+        val everyGroup = view.findViewById<ChipGroup>(R.id.everyGroup)
+        val fromBtn = view.findViewById<com.google.android.material.button.MaterialButton>(R.id.fromBtn)
+        val toBtn = view.findViewById<com.google.android.material.button.MaterialButton>(R.id.toBtn)
+        val whichBtn = view.findViewById<com.google.android.material.button.MaterialButton>(R.id.whichBtn)
+        val nextText = view.findViewById<TextView>(R.id.nextText)
+        val nf = java.text.NumberFormat.getIntegerInstance(appLocale)
+
+        var times = Prefs.remindTimes(this)
+        var every = Prefs.remindEvery(this)
+        var from = Prefs.remindFrom(this)
+        var to = Prefs.remindTo(this)
+        var chosen = Prefs.remindDhikrs(this)
+        on.isChecked = Prefs.remindOn(this)
+
+        fun chip(group: ChipGroup, text: String, checked: Boolean, onPick: () -> Unit) {
+            val c = inflater.inflate(R.layout.item_choice_chip, group, false) as Chip
+            c.id = View.generateViewId(); c.text = text
+            group.addView(c); c.isChecked = checked
+            c.setOnCheckedChangeListener { _, isChecked -> if (isChecked) onPick() }
+        }
+        listOf(1, 3).forEach { n ->
+            chip(timesGroup, resources.getQuantityString(R.plurals.times, n, nf.format(n)), n == times) { times = n }
+        }
+        val everyOptions = intArrayOf(15, 30, 60, 120, 180)
+        if (every !in everyOptions) every = 60
+        everyOptions.forEach { m ->
+            val label = if (m < 60) getString(R.string.every_min, nf.format(m))
+            else resources.getQuantityString(R.plurals.every_hours, m / 60, nf.format(m / 60))
+            chip(everyGroup, label, m == every) { every = m }
+        }
+
+        val timeFmt = java.time.format.DateTimeFormatter.ofLocalizedTime(java.time.format.FormatStyle.SHORT).withLocale(appLocale)
+        fun hourLabel(h: Int) = java.time.LocalTime.of(h, 0).format(timeFmt)
+        fun refreshHours() { fromBtn.text = hourLabel(from); toBtn.text = hourLabel(to) }
+        fun pickHour(current: Int, onPick: (Int) -> Unit) {
+            android.app.TimePickerDialog(this, { _, h, _ -> onPick(h); refreshHours() }, current, 0,
+                android.text.format.DateFormat.is24HourFormat(this)).show()
+        }
+        fromBtn.setOnClickListener { pickHour(from) { from = it } }
+        toBtn.setOnClickListener { pickHour(to) { to = it } }
+        refreshHours()
+
+        val all = db.summaries(0).map { it.dhikr }
+        fun refreshWhich() {
+            val n = chosen.count { id -> all.any { it.id == id } }
+            whichBtn.text = if (n == 0) getString(R.string.remind_all) else getString(R.string.remind_some, nf.format(n))
+        }
+        whichBtn.setOnClickListener {
+            val checked = BooleanArray(all.size) { it < all.size && all[it].id in chosen }
+            MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.remind_which)
+                .setMultiChoiceItems(all.map { it.name }.toTypedArray(), checked) { _, i, c -> checked[i] = c }
+                .setPositiveButton(android.R.string.ok) { _, _ ->
+                    chosen = all.filterIndexed { i, _ -> checked[i] }.map { it.id }.toSet()
+                    refreshWhich()
+                }
+                .setNeutralButton(R.string.remind_all) { _, _ -> chosen = emptySet(); refreshWhich() }
+                .show()
+        }
+        refreshWhich()
+
+        fun refreshNext() {
+            val next = Reminders.describeNext(this)
+            nextText.text = if (next == null) "" else getString(
+                R.string.remind_next,
+                next.atZone(Reminders.zone).format(
+                    java.time.format.DateTimeFormatter.ofPattern("EEE HH:mm", appLocale)
+                )
+            )
+        }
+        refreshNext()
+
+        fun saveAll() {
+            Prefs.setRemindOn(this, on.isChecked)
+            Prefs.setRemindTimes(this, times)
+            Prefs.setRemindEvery(this, every)
+            Prefs.setRemindHours(this, from, to)
+            Prefs.setRemindDhikrs(this, chosen)
+            Reminders.schedule(this)
+        }
+
+        view.findViewById<View>(R.id.tryBtn).setOnClickListener {
+            if (!Settings.canDrawOverlays(this)) {
+                android.widget.Toast.makeText(this, R.string.overlay_needed, android.widget.Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
+            saveAll()
+            if (Reminders.fire(this)) moveTaskToBack(true)
+            else android.widget.Toast.makeText(this, R.string.remind_busy, android.widget.Toast.LENGTH_SHORT).show()
+        }
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.reminders)
+            .setView(view)
+            .setPositiveButton(R.string.save) { _, _ ->
+                saveAll()
+                if (on.isChecked) {
+                    if (Build.VERSION.SDK_INT >= 33 &&
+                        ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                    ) ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+                    if (!Settings.canDrawOverlays(this)) {
+                        startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                    }
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
 
