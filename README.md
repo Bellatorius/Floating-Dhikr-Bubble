@@ -8,7 +8,7 @@ and tap the bubble from anywhere on your phone to count.
 1. Open the app and tap **New bubble**. Give it a name (type your own, e.g. "yes", or pick
    a quick dhikr like سبحان الله), a colour, and an optional target per round (e.g. 33).
    Choose what the bubble shows: the **name**, the live **count**, **nothing**, or an
-   Islamic **symbol** (ﷲ, ۞, الله, ☪, 📿, 🕌). Long names wrap onto several lines to fill the bubble.
+   Islamic **symbol** (ﷲ, ۞, ☪, 📿, 🕌, ✦). Long names wrap onto several lines to fill the bubble.
 2. Tap **Start** on that bubble. The first time, Android asks for **Display over other apps**.
    Turn it on and come back.
 3. The bubble now floats over every app:

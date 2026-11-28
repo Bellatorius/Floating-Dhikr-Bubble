@@ -45,7 +45,6 @@ val PALETTE = intArrayOf(
 val SYMBOLS = listOf(
     "ﷲ",                   // Allah ligature
     "۞",                   // Rub el Hizb
-    "الله", // the word Allah
     "☪",                   // star and crescent
     "📿",             // prayer beads emoji
     "🕌",             // mosque emoji

@@ -36,7 +36,7 @@ data class Session(
 )
 
 /** Plain SQLite storage: bubbles (dhikr), sessions, and one row per tap (click). */
-class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "dhikr.db", null, 2) {
+class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "dhikr.db", null, 3) {
 
     companion object {
         @Volatile private var instance: Db? = null
@@ -68,6 +68,10 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "dhikr.db", n
         if (oldVersion < 2) {
             db.execSQL("ALTER TABLE dhikr ADD COLUMN show TEXT NOT NULL DEFAULT 'name'")
             db.execSQL("ALTER TABLE dhikr ADD COLUMN symbol TEXT NOT NULL DEFAULT '${Dhikr.DEFAULT_SYMBOL}'")
+        }
+        if (oldVersion < 3) {
+            // The written-word symbol was removed; move any bubble using it to the default.
+            db.execSQL("UPDATE dhikr SET symbol = ? WHERE symbol = ?", arrayOf<Any>(Dhikr.DEFAULT_SYMBOL, "الله"))
         }
     }
 
