@@ -201,11 +201,12 @@ class BubbleView(context: Context) : View(context) {
     }
 
     private fun build(s: String, width: Int, size: Float, maxLines: Int = Int.MAX_VALUE): StaticLayout {
-        textPaint.textSize = size
-        textPaint.textAlign = Paint.Align.LEFT
-        return StaticLayout.Builder.obtain(s, 0, s.length, textPaint, width.coerceAtLeast(1))
+        // A StaticLayout keeps the paint it was built with, so give it its own copy: the shared
+        // paint is resized for the number, which made a saved name draw huge and overflow.
+        val paint = TextPaint(textPaint).apply { textSize = size; textAlign = Paint.Align.LEFT }
+        return StaticLayout.Builder.obtain(s, 0, s.length, paint, width.coerceAtLeast(1))
             .setAlignment(Layout.Alignment.ALIGN_CENTER)
-            .setLineSpacing(0f, 0.92f)
+            .setLineSpacing(0f, 1f)
             .setIncludePad(false)
             .setMaxLines(maxLines)
             .setEllipsize(if (maxLines == Int.MAX_VALUE) null else TextUtils.TruncateAt.END)
