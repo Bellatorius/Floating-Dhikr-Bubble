@@ -40,10 +40,10 @@ class BubbleView(context: Context) : View(context) {
     var reveal: Int = 6
         set(v) { field = v; invalidate() }
 
-    private val left: Int get() = (countdown - count).coerceAtLeast(0)
+    private val leftToGo: Int get() = (countdown - count).coerceAtLeast(0)
     /** The number to show: what is left when counting down, otherwise the count. */
-    private val number: Int get() = if (countdown > 0) left else count
-    private val revealed: Boolean get() = countdown > 0 && (reveal <= 0 || left <= reveal)
+    private val number: Int get() = if (countdown > 0) leftToGo else count
+    private val revealed: Boolean get() = countdown > 0 && (reveal <= 0 || leftToGo <= reveal)
 
     /** Text shown for a moment over everything else (the next dhikr in a routine). */
     private var announcement: String? = null
@@ -152,7 +152,7 @@ class BubbleView(context: Context) : View(context) {
             canvas.drawArc(oval, 0f, 360f, false, track)
             val sweep = if (countdown > 0) {
                 // ring empties as the count-down goes
-                360f * left / countdown
+                360f * leftToGo / countdown
             } else {
                 val doneInRound = count % target
                 if (count > 0 && doneInRound == 0) 360f else 360f * doneInRound / target
