@@ -9,6 +9,12 @@ All three services are free at this app's size: Workers allows 100,000 requests 
 Without Firebase, accounts and pokes still work, but a poke only shows up when the other
 person opens the app.
 
+## Live deployment
+
+Deployed at **https://dhikr-poke.dhikr-poke.workers.dev** (D1 database `dhikr-poke`,
+Firebase project `dhikr-bubble`, in the owner's second Google account). Redeploy with
+`npx wrangler deploy` after `npx wrangler login`.
+
 ## One-time setup
 
 You need a free Cloudflare account and a free Firebase (Google) account. Only you can create
@@ -38,11 +44,13 @@ gh variable set POKE_SERVER --body "https://dhikr-poke.<you>.workers.dev"
 2. Go to **Project settings › General › Your apps** and add an **Android** app with package
    name `com.dhikr.bubble`. You can skip the google-services.json download, because the app
    gets these values from the server.
-3. Copy the four public values into `wrangler.toml` under `[vars]`:
+3. Put these values into `wrangler.toml` under `[vars]`:
    - `FIREBASE_PROJECT_ID`: the Project ID
    - `FIREBASE_SENDER_ID`: the Project number
    - `FIREBASE_APP_ID`: the Android App ID (`1:…:android:…`)
-   - `FIREBASE_API_KEY`: the Web API key
+   - `FIREBASE_API_KEY`: the API key (in google-services.json, `current_key`). Set this one
+     as a secret so it stays out of the public repo:
+     `npx wrangler secret put FIREBASE_API_KEY`
 4. Go to **Project settings › Service accounts** and choose **Generate new private key**.
    Then hand the file to the server as a secret and delete the file:
 
