@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.DhikrBubble" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">#2E7D6B</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorPrimaryContainer">#B8F0DE</item>
+        <item name="colorOnPrimaryContainer">#00201A</item>
+        <item name="colorSecondary">#4B635C</item>
+        <item name="colorSecondaryContainer">#CDE8DF</item>
+        <item name="colorOnSecondaryContainer">#06201A</item>
+        <item name="colorSurface">#F7FAF8</item>
+        <item name="android:colorBackground">#F7FAF8</item>
+        <item name="android:statusBarColor">#F7FAF8</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>

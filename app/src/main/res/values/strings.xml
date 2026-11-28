@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Dhikr Bubble</string>
+    <string name="channel_name">Floating bubble</string>
+    <string name="starting">Starting…</string>
+    <string name="notif_count">%1$d in this session · tap the bubble to count</string>
+    <string name="notif_count_target">%1$d in this session · target %2$d</string>
+    <string name="undo">Undo −1</string>
+    <string name="end_session">End session</string>
+    <string name="start_session">Start session</string>
+    <string name="session_ended">%1$s: %2$d this session</string>
+    <string name="overlay_needed">Allow \"Display over other apps\" to show the bubble</string>
+    <string name="overlay_title">Show bubble over other apps</string>
+    <string name="overlay_message">The bubble floats over your other apps, so Android needs the \"Display over other apps\" permission. Turn it on for Dhikr Bubble on the next screen, then come back.</string>
+    <string name="open_settings">Open settings</string>
+
+    <string name="new_bubble">New bubble</string>
+    <string name="edit_bubble">Edit bubble</string>
+    <string name="name_hint">Name (what you are counting)</string>
+    <string name="name_required">Give it a name</string>
+    <string name="presets">Quick picks</string>
+    <string name="color">Colour</string>
+    <string name="target_hint">Target per round (optional, e.g. 33)</string>
+    <string name="save">Save</string>
+
+    <string name="empty">No bubbles yet.\nTap “New bubble” to create one, then Start it to float it over your apps.</string>
+    <string name="active_label">Session running</string>
+    <string name="active_session_count">%1$d taps this session · long-press the bubble to see it</string>
+    <string name="today_total">Today %1$d · Total %2$d</string>
+    <string name="start">Start</string>
+    <string name="stop">Stop</string>
+    <string name="vibrate">Vibrate on tap</string>
+    <string name="bubble_size">Bubble size</string>
+    <string name="size_small">Small</string>
+    <string name="size_medium">Medium</string>
+    <string name="size_large">Large</string>
+    <string name="how_to">Tap the bubble to count · long-press to see the count · drag to move · drop on ✕ to end</string>
+
+    <string name="edit">Edit</string>
+    <string name="delete">Delete</string>
+    <string name="delete_title">Delete “%1$s”?</string>
+    <string name="delete_message">This deletes the bubble and all of its sessions and statistics.</string>
+    <string name="delete_session_title">Delete this session?</string>
+    <string name="delete_session_message">Its %1$d taps will be removed from the statistics.</string>
+    <string name="all_time">taps all time</string>
+    <string name="activity">Activity</string>
+    <string name="by_hour">By time of day</string>
+    <string name="sessions">Sessions</string>
+    <string name="no_sessions">No sessions yet.</string>
+    <string name="running_now">● Running now</string>
+    <string name="range_days">7 days</string>
+    <string name="range_month">30 days</string>
+    <string name="range_weeks">Weeks</string>
+    <string name="range_months">Months</string>
+    <string name="session_hint">Long-press a session to delete it.</string>
+
+    <string name="stat_today">Today</string>
+    <string name="stat_yesterday">Yesterday</string>
+    <string name="stat_week">This week</string>
+    <string name="stat_last_week">Last week</string>
+    <string name="stat_month">This month</string>
+    <string name="stat_year">This year</string>
+    <string name="stat_sessions">Sessions</string>
+    <string name="stat_avg_session">Avg per session</string>
+    <string name="stat_best_session">Best session</string>
+    <string name="stat_avg_day">Avg per active day</string>
+    <string name="stat_streak">Current streak</string>
+    <string name="stat_longest_streak">Longest streak</string>
+    <string name="stat_active_days">Active days</string>
+    <string name="stat_best_day">Best day</string>
+    <plurals name="days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+</resources>

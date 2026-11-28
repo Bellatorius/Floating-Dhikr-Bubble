@@ -1,0 +1,232 @@
+package com.dhikr.bubble.data
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import java.time.LocalDate
+
+data class Dhikr(
+    val id: Long,
+    val name: String,
+    val color: Int,
+    val target: Int,
+    val createdAt: Long,
+)
+
+data class DhikrSummary(val dhikr: Dhikr, val total: Int, val today: Int)
+
+data class Session(
+    val id: Long,
+    val dhikrId: Long,
+    val startedAt: Long,
+    val endedAt: Long?,
+    val count: Int,
+)
+
+/** Plain SQLite storage: bubbles (dhikr), sessions, and one row per tap (click). */
+class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "dhikr.db", null, 1) {
+
+    companion object {
+        @Volatile private var instance: Db? = null
+        fun get(ctx: Context): Db = instance ?: synchronized(this) {
+            instance ?: Db(ctx.applicationContext).also { instance = it }
+        }
+    }
+
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE dhikr (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, " +
+                "color INTEGER NOT NULL, target INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)"
+        )
+        db.execSQL(
+            "CREATE TABLE session (id INTEGER PRIMARY KEY AUTOINCREMENT, dhikr_id INTEGER NOT NULL, " +
+                "started_at INTEGER NOT NULL, ended_at INTEGER, count INTEGER NOT NULL DEFAULT 0)"
+        )
+        db.execSQL(
+            "CREATE TABLE click (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id INTEGER NOT NULL, " +
+                "dhikr_id INTEGER NOT NULL, ts INTEGER NOT NULL)"
+        )
+        db.execSQL("CREATE INDEX idx_click_dhikr_ts ON click(dhikr_id, ts)")
+        db.execSQL("CREATE INDEX idx_click_session ON click(session_id)")
+        db.execSQL("CREATE INDEX idx_session_dhikr ON session(dhikr_id)")
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+
+    // ---------- dhikr ----------
+
+    fun summaries(startOfToday: Long): List<DhikrSummary> {
+        val out = ArrayList<DhikrSummary>()
+        readableDatabase.rawQuery(
+            "SELECT d.id, d.name, d.color, d.target, d.created_at, " +
+                "(SELECT COUNT(*) FROM click c WHERE c.dhikr_id = d.id), " +
+                "(SELECT COUNT(*) FROM click c WHERE c.dhikr_id = d.id AND c.ts >= ?) " +
+                "FROM dhikr d ORDER BY d.created_at",
+            arrayOf(startOfToday.toString())
+        ).use { c ->
+            while (c.moveToNext()) {
+                out += DhikrSummary(
+                    Dhikr(c.getLong(0), c.getString(1), c.getInt(2), c.getInt(3), c.getLong(4)),
+                    c.getInt(5), c.getInt(6)
+                )
+            }
+        }
+        return out
+    }
+
+    fun dhikr(id: Long): Dhikr? =
+        readableDatabase.rawQuery(
+            "SELECT id, name, color, target, created_at FROM dhikr WHERE id = ?", arrayOf(id.toString())
+        ).use { c ->
+            if (c.moveToFirst()) Dhikr(c.getLong(0), c.getString(1), c.getInt(2), c.getInt(3), c.getLong(4)) else null
+        }
+
+    fun addDhikr(name: String, color: Int, target: Int): Long =
+        writableDatabase.insert("dhikr", null, ContentValues().apply {
+            put("name", name); put("color", color); put("target", target)
+            put("created_at", System.currentTimeMillis())
+        })
+
+    fun updateDhikr(id: Long, name: String, color: Int, target: Int) {
+        writableDatabase.update("dhikr", ContentValues().apply {
+            put("name", name); put("color", color); put("target", target)
+        }, "id = ?", arrayOf(id.toString()))
+    }
+
+    fun deleteDhikr(id: Long) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val a = arrayOf(id.toString())
+            db.delete("click", "dhikr_id = ?", a)
+            db.delete("session", "dhikr_id = ?", a)
+            db.delete("dhikr", "id = ?", a)
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    // ---------- sessions ----------
+
+    private fun readSession(c: android.database.Cursor) = Session(
+        c.getLong(0), c.getLong(1), c.getLong(2), if (c.isNull(3)) null else c.getLong(3), c.getInt(4)
+    )
+
+    fun activeSession(): Session? =
+        readableDatabase.rawQuery(
+            "SELECT id, dhikr_id, started_at, ended_at, count FROM session WHERE ended_at IS NULL ORDER BY id DESC LIMIT 1",
+            null
+        ).use { c -> if (c.moveToFirst()) readSession(c) else null }
+
+    fun session(id: Long): Session? =
+        readableDatabase.rawQuery(
+            "SELECT id, dhikr_id, started_at, ended_at, count FROM session WHERE id = ?", arrayOf(id.toString())
+        ).use { c -> if (c.moveToFirst()) readSession(c) else null }
+
+    /** Ends any running session and starts a new one for [dhikrId]. */
+    fun startSession(dhikrId: Long): Session {
+        val now = System.currentTimeMillis()
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.execSQL("UPDATE session SET ended_at = ? WHERE ended_at IS NULL", arrayOf<Any>(now))
+            val id = db.insert("session", null, ContentValues().apply {
+                put("dhikr_id", dhikrId); put("started_at", now); put("count", 0)
+            })
+            db.setTransactionSuccessful()
+            return Session(id, dhikrId, now, null, 0)
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun endSession(id: Long) {
+        writableDatabase.execSQL(
+            "UPDATE session SET ended_at = ? WHERE id = ? AND ended_at IS NULL",
+            arrayOf<Any>(System.currentTimeMillis(), id)
+        )
+    }
+
+    fun sessions(dhikrId: Long, limit: Int = 200): List<Session> {
+        val out = ArrayList<Session>()
+        readableDatabase.rawQuery(
+            "SELECT id, dhikr_id, started_at, ended_at, count FROM session WHERE dhikr_id = ? ORDER BY started_at DESC LIMIT $limit",
+            arrayOf(dhikrId.toString())
+        ).use { c -> while (c.moveToNext()) out += readSession(c) }
+        return out
+    }
+
+    fun sessionStats(dhikrId: Long): Pair<Int, Int> =
+        readableDatabase.rawQuery(
+            "SELECT COUNT(*), COALESCE(MAX(count), 0) FROM session WHERE dhikr_id = ? AND count > 0",
+            arrayOf(dhikrId.toString())
+        ).use { c -> if (c.moveToFirst()) c.getInt(0) to c.getInt(1) else 0 to 0 }
+
+    fun deleteSession(id: Long) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete("click", "session_id = ?", arrayOf(id.toString()))
+            db.delete("session", "id = ?", arrayOf(id.toString()))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    // ---------- clicks ----------
+
+    fun addClick(sessionId: Long, dhikrId: Long, ts: Long) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.insert("click", null, ContentValues().apply {
+                put("session_id", sessionId); put("dhikr_id", dhikrId); put("ts", ts)
+            })
+            db.execSQL("UPDATE session SET count = count + 1 WHERE id = ?", arrayOf<Any>(sessionId))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    /** Removes the most recent tap of a session (undo). Returns true if one was removed. */
+    fun undoClick(sessionId: Long): Boolean {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val n = db.delete(
+                "click", "id = (SELECT MAX(id) FROM click WHERE session_id = ?)", arrayOf(sessionId.toString())
+            )
+            if (n > 0) db.execSQL("UPDATE session SET count = MAX(count - 1, 0) WHERE id = ?", arrayOf<Any>(sessionId))
+            db.setTransactionSuccessful()
+            return n > 0
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    /** Taps per local calendar day for one bubble. */
+    fun dailyCounts(dhikrId: Long): Map<LocalDate, Int> {
+        val out = HashMap<LocalDate, Int>()
+        readableDatabase.rawQuery(
+            "SELECT strftime('%Y-%m-%d', ts / 1000, 'unixepoch', 'localtime') AS d, COUNT(*) FROM click " +
+                "WHERE dhikr_id = ? GROUP BY d",
+            arrayOf(dhikrId.toString())
+        ).use { c -> while (c.moveToNext()) out[LocalDate.parse(c.getString(0))] = c.getInt(1) }
+        return out
+    }
+
+    /** Taps per hour of day (0..23) for one bubble. */
+    fun hourlyCounts(dhikrId: Long): IntArray {
+        val out = IntArray(24)
+        readableDatabase.rawQuery(
+            "SELECT CAST(strftime('%H', ts / 1000, 'unixepoch', 'localtime') AS INTEGER) AS h, COUNT(*) FROM click " +
+                "WHERE dhikr_id = ? GROUP BY h",
+            arrayOf(dhikrId.toString())
+        ).use { c -> while (c.moveToNext()) out[c.getInt(0).coerceIn(0, 23)] = c.getInt(1) }
+        return out
+    }
+}
