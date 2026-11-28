@@ -97,7 +97,14 @@ class ReminderReceiver : BroadcastReceiver() {
                 Reminders.fire(context)
                 Reminders.schedule(context)
             }
-            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED,
+            Intent.ACTION_MY_PACKAGE_REPLACED -> {
+                Reminders.schedule(context)
+                // The update stopped a running bubble; try to put it back.
+                if (Db.get(context).activeSession() != null && Settings.canDrawOverlays(context)) {
+                    try { BubbleService.resume(context) } catch (_: Exception) {}
+                }
+            }
+            Intent.ACTION_BOOT_COMPLETED,
             AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED -> Reminders.schedule(context)
         }
     }

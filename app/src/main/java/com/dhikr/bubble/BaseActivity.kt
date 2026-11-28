@@ -124,6 +124,13 @@ abstract class BaseActivity : AppCompatActivity() {
         moveTaskToBack(true)
     }
 
+    /** A session is open but its bubble is gone (app updated or killed): bring it back. */
+    protected fun resumeBubbleIfNeeded() {
+        if (!BubbleState.running && db.activeSession() != null && Settings.canDrawOverlays(this)) {
+            try { BubbleService.resume(this) } catch (_: Exception) {}
+        }
+    }
+
     protected fun stopBubble() {
         if (BubbleState.running) BubbleService.stop(this)
         else db.activeSession()?.let { db.endSession(it.id) }

@@ -51,6 +51,7 @@ class MainActivity : BaseActivity() {
     override fun onResume() {
         super.onResume()
         BubbleState.addListener(listener)
+        resumeBubbleIfNeeded()
         refresh()
         showLastCrashIfAny()
     }

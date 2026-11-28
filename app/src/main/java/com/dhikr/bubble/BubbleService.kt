@@ -81,6 +81,16 @@ class BubbleService : Service() {
             )
         }
 
+        /**
+         * Brings the bubble back for a session that is still open in the database but has no
+         * bubble (e.g. after the app was updated, which stops the service).
+         */
+        fun resume(ctx: Context) {
+            ctx.startForegroundService(
+                Intent(ctx, BubbleService::class.java).setAction("com.dhikr.bubble.RESUME")
+            )
+        }
+
         fun stop(ctx: Context) {
             if (!BubbleState.running) return
             ctx.startService(Intent(ctx, BubbleService::class.java).setAction(ACTION_STOP))
@@ -172,7 +182,7 @@ class BubbleService : Service() {
                 bubble?.announce(d.name, 3500)
                 bubble?.pulse(true)
                 vibrate(longArrayOf(0, 90, 90, 90))
-                Toast.makeText(this, getString(R.string.reminder_say, currentTarget, d.name), Toast.LENGTH_LONG).show()
+                Toast.makeText(this, getString(R.string.reminder_say, currentTarget, isolate(d.name)), Toast.LENGTH_LONG).show()
                 main.postDelayed(reminderTimeout, REMINDER_TIMEOUT_MS)
             }
         } else {
@@ -268,7 +278,7 @@ class BubbleService : Service() {
             bubble?.announce(next.name, 2200)
             bubble?.pulse(true)
             vibrate(longArrayOf(0, 160, 110, 160))
-            Toast.makeText(this, getString(R.string.next_up, next.name, currentTarget), Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.next_up, isolate(next.name), currentTarget), Toast.LENGTH_SHORT).show()
         } else {
             finishing = true
             sessionId = -1
@@ -281,12 +291,29 @@ class BubbleService : Service() {
         }
     }
 
-    /** Count stays visible for as long as the finger is held, then a moment longer. */
+    /**
+     * Holding the bubble shows the number on it (while held, then a moment longer) and a
+     * message with what to say, in case the user forgot which dhikr this is.
+     */
     private fun onLongPress() {
         if (finishing) return
         bubble?.apply { this.count = this@BubbleService.count; startHold() }
         vibrate(longArrayOf(0, 50))
+        val d = dhikr ?: return
+        val text = if (currentTarget > 0) {
+            getString(R.string.hold_info_left, isolate(d.name), remaining)
+        } else {
+            getString(R.string.hold_info_count, isolate(d.name), count)
+        }
+        holdToast?.cancel()
+        holdToast = Toast.makeText(this, text, Toast.LENGTH_LONG).also { it.show() }
     }
+
+    private var holdToast: Toast? = null
+
+    /** Keeps Arabic text and the numbers around it in the right order in mixed-direction messages. */
+    private fun isolate(s: String) = "\u2068$s\u2069"
+
 
     private fun undo() {
         if (finishing || sessionId < 0 || count <= 0) return
@@ -316,7 +343,7 @@ class BubbleService : Service() {
         val name = dhikr?.name
         if (sid >= 0) db.endSession(sid)
         if (name != null && !finishing) {
-            Toast.makeText(this, getString(R.string.session_ended, name, finalCount), Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.session_ended, isolate(name), finalCount), Toast.LENGTH_SHORT).show()
         }
         shutdown()
     }
