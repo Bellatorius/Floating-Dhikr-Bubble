@@ -62,10 +62,13 @@ $avdmanager = Join-Path $cmdline 'bin\avdmanager.bat'
 # 3. SDK packages (accepting the Android SDK licences)
 $image = 'system-images;android-35;google_apis;x86_64'
 Write-Host 'Accepting Android SDK licences ...'
-$yes = ('y' + [Environment]::NewLine) * 20
-$yes | & $sdkmanager --sdk_root=$Sdk --licenses | Out-Null
+# Piping into a .bat from PowerShell does not reach it reliably, so feed the answers via cmd.
+$yesFile = Join-Path $Tmp 'yes.txt'
+Set-Content $yesFile (('y' + "`r`n") * 30) -Encoding ascii -NoNewline
+cmd /c "`"$sdkmanager`" --sdk_root=`"$Sdk`" --licenses < `"$yesFile`"" | Out-Null
 Write-Host 'Installing platform-tools, emulator, Android 15 platform, build tools and system image ...'
-& $sdkmanager --sdk_root=$Sdk 'platform-tools' 'emulator' 'platforms;android-35' 'build-tools;35.0.0' $image
+cmd /c "`"$sdkmanager`" --sdk_root=`"$Sdk`" platform-tools emulator platforms;android-35 build-tools;35.0.0 $image < `"$yesFile`""
+if (-not (Test-Path (Join-Path $Sdk 'platform-tools\adb.exe'))) { throw 'SDK packages did not install (see messages above).' }
 
 # 4. Gradle (for local builds)
 if (-not (Test-Path (Join-Path $Gradle 'bin\gradle.bat'))) {
