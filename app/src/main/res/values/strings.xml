@@ -25,8 +25,8 @@
 
     <string name="empty">No bubbles yet.\nTap “New bubble” to create one, then Start it to float it over your apps.</string>
     <string name="active_label">Session running</string>
-    <string name="active_session_count">%1$d taps this session · long-press the bubble to see it</string>
-    <string name="today_total">Today %1$d · Total %2$d</string>
+    <string name="active_session_count">%1$s taps this session · long-press the bubble to see it</string>
+    <string name="today_total">Today %1$s · Total %2$s</string>
     <string name="start">Start</string>
     <string name="stop">Stop</string>
     <string name="vibrate">Vibrate on tap</string>
@@ -34,7 +34,26 @@
     <string name="size_small">Small</string>
     <string name="size_medium">Medium</string>
     <string name="size_large">Large</string>
-    <string name="how_to">Tap the bubble to count · long-press to see the count · drag to move · drop on ✕ to end</string>
+    <string name="size_xlarge">Extra large</string>
+    <string name="vibration_strength">Vibration strength</string>
+    <string name="vibe_light">Light</string>
+    <string name="vibe_medium">Medium</string>
+    <string name="vibe_strong">Strong</string>
+    <string name="language">Language</string>
+    <string name="lang_system">Phone default</string>
+    <string name="bubble_shows">Bubble shows</string>
+    <string name="show_name">Name</string>
+    <string name="show_count">Count</string>
+    <string name="show_empty">Nothing</string>
+    <string name="show_symbol">Symbol</string>
+    <string name="symbol">Symbol</string>
+    <string name="crash_title">Something went wrong</string>
+    <string name="crash_message">The app stopped unexpectedly last time. Tap Copy and send this to the developer so it can be fixed.</string>
+    <string name="copy">Copy</string>
+    <string name="duration_hm">%1$s h %2$s min</string>
+    <string name="duration_ms">%1$s min %2$s s</string>
+    <string name="duration_s">%1$s s</string>
+    <string name="how_to">Tap the bubble to count · hold it to see the count · drag to move · drop on ✕ to end</string>
 
     <string name="edit">Edit</string>
     <string name="delete">Delete</string>
@@ -69,7 +88,7 @@
     <string name="stat_active_days">Active days</string>
     <string name="stat_best_day">Best day</string>
     <plurals name="days">
-        <item quantity="one">%d day</item>
-        <item quantity="other">%d days</item>
+        <item quantity="one">%s day</item>
+        <item quantity="other">%s days</item>
     </plurals>
 </resources>

@@ -1,6 +1,9 @@
 package com.dhikr.bubble
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.DialogInterface
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -8,6 +11,7 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.FrameLayout
@@ -24,6 +28,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.TextInputEditText
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.Locale
 
 val PALETTE = intArrayOf(
     0xFF2E7D6B.toInt(), // teal
@@ -36,6 +41,17 @@ val PALETTE = intArrayOf(
     0xFF4A5560.toInt(), // slate
 )
 
+/** Symbols the bubble can show instead of the name. */
+val SYMBOLS = listOf(
+    "ﷲ",                   // Allah ligature
+    "۞",                   // Rub el Hizb
+    "الله", // the word Allah
+    "☪",                   // star and crescent
+    "📿",             // prayer beads emoji
+    "🕌",             // mosque emoji
+    "✦",                   // four-pointed star
+)
+
 val PRESETS = listOf(
     "سبحان الله", "الحمد لله", "الله أكبر", "لا إله إلا الله",
     "أستغفر الله", "لا حول ولا قوة إلا بالله", "اللهم صل على محمد",
@@ -45,11 +61,14 @@ fun startOfToday(): Long = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).
 
 fun circle(color: Int) = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
 
-/** Shared behaviour: starting a bubble (with permission checks) and the create/edit dialog. */
+/** Shared behaviour: starting a bubble (with permission checks), dialogs and settings. */
 abstract class BaseActivity : AppCompatActivity() {
 
     protected val db by lazy { Db.get(this) }
     private var pendingStart: Long = -1
+
+    /** The language the screens are currently shown in. */
+    protected val appLocale: Locale get() = resources.configuration.locales[0]
 
     override fun onResume() {
         super.onResume()
@@ -94,7 +113,8 @@ abstract class BaseActivity : AppCompatActivity() {
     }
 
     protected fun showDhikrDialog(existing: Dhikr?, onSaved: (Long) -> Unit) {
-        val view = LayoutInflater.from(this).inflate(R.layout.dialog_dhikr, null)
+        val inflater = LayoutInflater.from(this)
+        val view = inflater.inflate(R.layout.dialog_dhikr, null)
         val name = view.findViewById<TextInputEditText>(R.id.nameInput)
         val target = view.findViewById<TextInputEditText>(R.id.targetInput)
         val presets = view.findViewById<ChipGroup>(R.id.presets)
@@ -116,6 +136,7 @@ abstract class BaseActivity : AppCompatActivity() {
             view.findViewById<View>(R.id.presetsLabel).visibility = View.GONE
         }
 
+        // Colour swatches
         val swatchSize = (34 * resources.displayMetrics.density).toInt()
         val margin = (5 * resources.displayMetrics.density).toInt()
         val swatches = ArrayList<FrameLayout>()
@@ -129,7 +150,7 @@ abstract class BaseActivity : AppCompatActivity() {
                 background = circle(c)
                 layoutParams = LinearLayout.LayoutParams(swatchSize, swatchSize).apply { setMargins(margin, margin, margin, margin) }
                 addView(TextView(context).apply {
-                    setTextColor(Color.WHITE); textSize = 16f; gravity = android.view.Gravity.CENTER
+                    setTextColor(Color.WHITE); textSize = 16f; gravity = Gravity.CENTER
                     layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
                 })
                 setOnClickListener { chosen = c; refreshSwatches() }
@@ -139,6 +160,38 @@ abstract class BaseActivity : AppCompatActivity() {
         }
         refreshSwatches()
 
+        // What the floating bubble shows
+        val showGroup = view.findViewById<ChipGroup>(R.id.showGroup)
+        val symbolGroup = view.findViewById<ChipGroup>(R.id.symbolGroup)
+        val symbolLabel = view.findViewById<View>(R.id.symbolLabel)
+        var show = existing?.show ?: Dhikr.SHOW_NAME
+        var symbol = existing?.symbol ?: Dhikr.DEFAULT_SYMBOL
+
+        fun choiceChip(group: ChipGroup, text: String, checked: Boolean, big: Boolean, onPick: () -> Unit) {
+            val chip = inflater.inflate(R.layout.item_choice_chip, group, false) as Chip
+            chip.id = View.generateViewId()
+            chip.text = text
+            if (big) chip.textSize = 20f
+            group.addView(chip)
+            chip.isChecked = checked
+            chip.setOnCheckedChangeListener { _, isChecked -> if (isChecked) onPick() }
+        }
+        fun updateSymbolsVisible() {
+            val v = if (show == Dhikr.SHOW_SYMBOL) View.VISIBLE else View.GONE
+            symbolGroup.visibility = v
+            symbolLabel.visibility = v
+        }
+        listOf(
+            Dhikr.SHOW_NAME to R.string.show_name,
+            Dhikr.SHOW_COUNT to R.string.show_count,
+            Dhikr.SHOW_EMPTY to R.string.show_empty,
+            Dhikr.SHOW_SYMBOL to R.string.show_symbol,
+        ).forEach { (mode, label) ->
+            choiceChip(showGroup, getString(label), show == mode, big = false) { show = mode; updateSymbolsVisible() }
+        }
+        SYMBOLS.forEach { sym -> choiceChip(symbolGroup, sym, sym == symbol, big = true) { symbol = sym } }
+        updateSymbolsVisible()
+
         val dialog = MaterialAlertDialogBuilder(this)
             .setTitle(if (existing == null) R.string.new_bubble else R.string.edit_bubble)
             .setView(view)
@@ -146,12 +199,18 @@ abstract class BaseActivity : AppCompatActivity() {
             .setNegativeButton(android.R.string.cancel, null)
             .create()
         dialog.setOnShowListener {
-            dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+            dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
                 val n = name.text?.toString()?.trim().orEmpty()
                 if (n.isEmpty()) { name.error = getString(R.string.name_required); return@setOnClickListener }
                 val t = target.text?.toString()?.toIntOrNull()?.coerceIn(0, 1_000_000) ?: 0
-                val id = if (existing == null) db.addDhikr(n, chosen, t)
-                else { db.updateDhikr(existing.id, n, chosen, t); BubbleService.refresh(this); existing.id }
+                val d = Dhikr(existing?.id ?: 0, n, chosen, t, existing?.createdAt ?: 0, show, symbol)
+                val id = if (existing == null) {
+                    db.addDhikr(d)
+                } else {
+                    db.updateDhikr(d)
+                    BubbleService.refresh(this)
+                    existing.id
+                }
                 dialog.dismiss()
                 onSaved(id)
             }
@@ -159,9 +218,12 @@ abstract class BaseActivity : AppCompatActivity() {
         dialog.show()
     }
 
-    protected fun showSettingsDialog() {
-        val sizes = intArrayOf(52, 64, 80)
-        val labels = arrayOf(getString(R.string.size_small), getString(R.string.size_medium), getString(R.string.size_large))
+    protected fun showSizeDialog() {
+        val sizes = intArrayOf(52, 64, 80, 100)
+        val labels = arrayOf(
+            getString(R.string.size_small), getString(R.string.size_medium),
+            getString(R.string.size_large), getString(R.string.size_xlarge),
+        )
         val current = sizes.indexOf(Prefs.bubbleSize(this)).let { if (it < 0) 1 else it }
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.bubble_size)
@@ -170,6 +232,48 @@ abstract class BaseActivity : AppCompatActivity() {
                 BubbleService.refresh(this)
                 d.dismiss()
             }
+            .show()
+    }
+
+    protected fun showVibrationDialog() {
+        val labels = arrayOf(getString(R.string.vibe_light), getString(R.string.vibe_medium), getString(R.string.vibe_strong))
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.vibration_strength)
+            .setSingleChoiceItems(labels, Prefs.vibrationStrength(this)) { d, which ->
+                Prefs.setVibrationStrength(this, which)
+                d.dismiss()
+            }
+            .show()
+    }
+
+    protected fun showLanguageDialog() {
+        val tags = arrayOf("", "en", "ar")
+        val labels = arrayOf(getString(R.string.lang_system), "English", "العربية")
+        val current = tags.indexOf(Prefs.language(this)).coerceAtLeast(0)
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.language)
+            .setSingleChoiceItems(labels, current) { d, which ->
+                d.dismiss()
+                if (which != current) {
+                    applyLanguage(this, tags[which])
+                    BubbleService.refresh(this)
+                }
+            }
+            .show()
+    }
+
+    /** If the app crashed last time, show what happened so it can be copied and reported. */
+    protected fun showLastCrashIfAny() {
+        val crash = Prefs.lastCrash(this) ?: return
+        Prefs.setLastCrash(this, null)
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.crash_title)
+            .setMessage(getString(R.string.crash_message) + "\n\n" + crash.take(1500))
+            .setPositiveButton(R.string.copy) { _, _ ->
+                getSystemService(ClipboardManager::class.java)
+                    .setPrimaryClip(ClipData.newPlainText("crash", crash))
+            }
+            .setNegativeButton(android.R.string.ok, null)
             .show()
     }
 }

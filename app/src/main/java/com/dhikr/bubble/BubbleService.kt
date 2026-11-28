@@ -17,6 +17,8 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.media.AudioAttributes
+import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -86,6 +88,10 @@ class BubbleService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base.withAppLocale())
+    }
+
     override fun onCreate() {
         super.onCreate()
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
@@ -149,9 +155,10 @@ class BubbleService : Service() {
         scheduleNotificationUpdate()
     }
 
+    /** Count stays visible for as long as the finger is held, then a moment longer. */
     private fun onLongPress() {
-        bubble?.apply { this.count = this@BubbleService.count; flashCount(2200) }
-        vibrate(longArrayOf(0, 40))
+        bubble?.apply { this.count = this@BubbleService.count; startHold() }
+        vibrate(longArrayOf(0, 50))
     }
 
     private fun undo() {
@@ -237,6 +244,7 @@ class BubbleService : Service() {
         val d = dhikr ?: return
         bubble?.let {
             it.label = d.name; it.color = d.color; it.target = d.target; it.count = count
+            it.show = d.show; it.symbol = d.symbol
             return
         }
         val size = dp(Prefs.bubbleSize(this))
@@ -249,6 +257,7 @@ class BubbleService : Service() {
 
         val v = BubbleView(this).apply {
             label = d.name; color = d.color; target = d.target; this.count = this@BubbleService.count
+            show = d.show; symbol = d.symbol
             contentDescription = d.name
         }
         attachTouch(v, p)
@@ -265,12 +274,18 @@ class BubbleService : Service() {
     @SuppressLint("ClickableViewAccessibility")
     private fun attachTouch(v: BubbleView, p: WindowManager.LayoutParams) {
         val slop = ViewConfiguration.get(this).scaledTouchSlop * 1.5f
-        val longPressMs = ViewConfiguration.getLongPressTimeout().toLong()
+        // While holding (after the long press fired) a finger naturally drifts; need a
+        // deliberate move before it turns into a drag.
+        val holdSlop = dp(28).toFloat()
+        val longPressMs = 450L
         var downX = 0f; var downY = 0f; var startX = 0; var startY = 0
         var dragging = false; var longPressed = false
         val longPress = Runnable { longPressed = true; onLongPress() }
 
+        v.isLongClickable = false
+        v.isHapticFeedbackEnabled = false
         v.setOnTouchListener { _, e ->
+            try {
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     downX = e.rawX; downY = e.rawY; startX = p.x; startY = p.y
@@ -279,7 +294,8 @@ class BubbleService : Service() {
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = e.rawX - downX; val dy = e.rawY - downY
-                    if (!dragging && hypot(dx, dy) > slop) {
+                    if (!dragging && hypot(dx, dy) > (if (longPressed) holdSlop else slop)) {
+                        if (longPressed) v.endHold()
                         dragging = true
                         main.removeCallbacks(longPress)
                         v.setDragging(true)
@@ -298,14 +314,20 @@ class BubbleService : Service() {
                         val overClose = isOverClose(p)
                         hideCloseTarget()
                         if (overClose) endSession() else snapToEdge(v, p)
-                    } else if (!longPressed) {
+                    } else if (longPressed) {
+                        v.endHold()
+                    } else {
                         onTap()
                     }
                 }
                 MotionEvent.ACTION_CANCEL -> {
                     main.removeCallbacks(longPress)
+                    if (longPressed) v.endHold()
                     if (dragging) { v.setDragging(false); hideCloseTarget(); snapToEdge(v, p) }
                 }
+            }
+            } catch (t: Throwable) {
+                CrashLog.record(this, t)
             }
             true
         }
@@ -381,19 +403,43 @@ class BubbleService : Service() {
 
     // ---------------- feedback ----------------
 
-    private fun vibrate(pattern: LongArray?) {
-        if (!Prefs.vibrate(this)) return
-        val vib: Vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    private val vibrator: Vibrator by lazy {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             (getSystemService(VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
         } else {
             @Suppress("DEPRECATION")
             getSystemService(VIBRATOR_SERVICE) as Vibrator
         }
+    }
+
+    /**
+     * Vibrates for a tap (pattern == null) or with a pattern.
+     * Uses the ALARM usage: Android silently drops "touch" vibrations from apps that are not on
+     * screen, and when the phone's touch-vibration setting is off. Alarm vibrations always play.
+     */
+    private fun vibrate(pattern: LongArray?) {
+        if (!Prefs.vibrate(this)) return
+        val vib = vibrator
         if (!vib.hasVibrator()) return
+        val strength = Prefs.vibrationStrength(this)
+        val ms = longArrayOf(25, 45, 80)[strength]
+        val amp = if (vib.hasAmplitudeControl()) intArrayOf(140, 210, 255)[strength] else VibrationEffect.DEFAULT_AMPLITUDE
+        val effect = if (pattern == null) VibrationEffect.createOneShot(ms, amp)
+        else VibrationEffect.createWaveform(pattern, -1)
         try {
-            if (pattern == null) vib.vibrate(VibrationEffect.createOneShot(18, VibrationEffect.DEFAULT_AMPLITUDE))
-            else vib.vibrate(VibrationEffect.createWaveform(pattern, -1))
-        } catch (_: Exception) {}
+            if (Build.VERSION.SDK_INT >= 33) {
+                vib.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM))
+            } else {
+                val attrs = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+                @Suppress("DEPRECATION")
+                vib.vibrate(effect, attrs)
+            }
+        } catch (_: Exception) {
+            try { vib.vibrate(effect) } catch (_: Exception) {}
+        }
     }
 
     // ---------------- notification ----------------

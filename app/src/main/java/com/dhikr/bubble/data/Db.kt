@@ -12,7 +12,18 @@ data class Dhikr(
     val color: Int,
     val target: Int,
     val createdAt: Long,
-)
+    /** What the floating bubble shows: [SHOW_NAME], [SHOW_COUNT], [SHOW_EMPTY] or [SHOW_SYMBOL]. */
+    val show: String = SHOW_NAME,
+    val symbol: String = DEFAULT_SYMBOL,
+) {
+    companion object {
+        const val SHOW_NAME = "name"
+        const val SHOW_COUNT = "count"
+        const val SHOW_EMPTY = "empty"
+        const val SHOW_SYMBOL = "symbol"
+        const val DEFAULT_SYMBOL = "ﷲ" // ﷲ
+    }
+}
 
 data class DhikrSummary(val dhikr: Dhikr, val total: Int, val today: Int)
 
@@ -25,7 +36,7 @@ data class Session(
 )
 
 /** Plain SQLite storage: bubbles (dhikr), sessions, and one row per tap (click). */
-class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "dhikr.db", null, 1) {
+class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "dhikr.db", null, 2) {
 
     companion object {
         @Volatile private var instance: Db? = null
@@ -37,7 +48,8 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "dhikr.db", n
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE dhikr (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, " +
-                "color INTEGER NOT NULL, target INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)"
+                "color INTEGER NOT NULL, target INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, " +
+                "show TEXT NOT NULL DEFAULT 'name', symbol TEXT NOT NULL DEFAULT '${Dhikr.DEFAULT_SYMBOL}')"
         )
         db.execSQL(
             "CREATE TABLE session (id INTEGER PRIMARY KEY AUTOINCREMENT, dhikr_id INTEGER NOT NULL, " +
@@ -52,14 +64,25 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "dhikr.db", n
         db.execSQL("CREATE INDEX idx_session_dhikr ON session(dhikr_id)")
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE dhikr ADD COLUMN show TEXT NOT NULL DEFAULT 'name'")
+            db.execSQL("ALTER TABLE dhikr ADD COLUMN symbol TEXT NOT NULL DEFAULT '${Dhikr.DEFAULT_SYMBOL}'")
+        }
+    }
+
+    private val dhikrCols = "d.id, d.name, d.color, d.target, d.created_at, d.show, d.symbol"
+
+    private fun readDhikr(c: android.database.Cursor) = Dhikr(
+        c.getLong(0), c.getString(1), c.getInt(2), c.getInt(3), c.getLong(4), c.getString(5), c.getString(6)
+    )
 
     // ---------- dhikr ----------
 
     fun summaries(startOfToday: Long): List<DhikrSummary> {
         val out = ArrayList<DhikrSummary>()
         readableDatabase.rawQuery(
-            "SELECT d.id, d.name, d.color, d.target, d.created_at, " +
+            "SELECT $dhikrCols, " +
                 "(SELECT COUNT(*) FROM click c WHERE c.dhikr_id = d.id), " +
                 "(SELECT COUNT(*) FROM click c WHERE c.dhikr_id = d.id AND c.ts >= ?) " +
                 "FROM dhikr d ORDER BY d.created_at",
@@ -67,8 +90,7 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "dhikr.db", n
         ).use { c ->
             while (c.moveToNext()) {
                 out += DhikrSummary(
-                    Dhikr(c.getLong(0), c.getString(1), c.getInt(2), c.getInt(3), c.getLong(4)),
-                    c.getInt(5), c.getInt(6)
+                    readDhikr(c), c.getInt(7), c.getInt(8)
                 )
             }
         }
@@ -77,21 +99,19 @@ class Db private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "dhikr.db", n
 
     fun dhikr(id: Long): Dhikr? =
         readableDatabase.rawQuery(
-            "SELECT id, name, color, target, created_at FROM dhikr WHERE id = ?", arrayOf(id.toString())
-        ).use { c ->
-            if (c.moveToFirst()) Dhikr(c.getLong(0), c.getString(1), c.getInt(2), c.getInt(3), c.getLong(4)) else null
-        }
+            "SELECT $dhikrCols FROM dhikr d WHERE d.id = ?", arrayOf(id.toString())
+        ).use { c -> if (c.moveToFirst()) readDhikr(c) else null }
 
-    fun addDhikr(name: String, color: Int, target: Int): Long =
-        writableDatabase.insert("dhikr", null, ContentValues().apply {
-            put("name", name); put("color", color); put("target", target)
-            put("created_at", System.currentTimeMillis())
-        })
+    private fun values(d: Dhikr) = ContentValues().apply {
+        put("name", d.name); put("color", d.color); put("target", d.target)
+        put("show", d.show); put("symbol", d.symbol)
+    }
 
-    fun updateDhikr(id: Long, name: String, color: Int, target: Int) {
-        writableDatabase.update("dhikr", ContentValues().apply {
-            put("name", name); put("color", color); put("target", target)
-        }, "id = ?", arrayOf(id.toString()))
+    fun addDhikr(d: Dhikr): Long =
+        writableDatabase.insert("dhikr", null, values(d).apply { put("created_at", System.currentTimeMillis()) })
+
+    fun updateDhikr(d: Dhikr) {
+        writableDatabase.update("dhikr", values(d), "id = ?", arrayOf(d.id.toString()))
     }
 
     fun deleteDhikr(id: Long) {

@@ -1,7 +1,6 @@
 package com.dhikr.bubble
 
 import android.os.Bundle
-import android.text.format.DateUtils
 import android.view.LayoutInflater
 import android.view.Menu
 import android.view.MenuItem
@@ -16,6 +15,8 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.text.NumberFormat
+import java.time.Instant
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
@@ -37,7 +38,7 @@ class DetailActivity : BaseActivity() {
     private lateinit var sessionsList: LinearLayout
     private lateinit var noSessions: TextView
 
-    private val nf = NumberFormat.getIntegerInstance()
+    private val nf by lazy { NumberFormat.getIntegerInstance(appLocale) }
     private val listener: () -> Unit = { refresh() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -106,7 +107,7 @@ class DetailActivity : BaseActivity() {
         dhikr = d
         toolbar.title = d.name
         val (sessionCount, best) = db.sessionStats(d.id)
-        val s = Stats(db.dailyCounts(d.id), sessionCount, best)
+        val s = Stats(db.dailyCounts(d.id), sessionCount, best, locale = appLocale)
         stats = s
 
         totalText.text = nf.format(s.total)
@@ -117,7 +118,7 @@ class DetailActivity : BaseActivity() {
         sessionBtn.setText(if (running) R.string.end_session else R.string.start_session)
         sessionBtn.setIconResource(if (running) R.drawable.ic_stop else R.drawable.ic_play)
 
-        val df = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+        val df = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(appLocale)
         val bestDay = s.bestDay
         val tiles = listOf(
             getString(R.string.stat_today) to nf.format(s.todayCount),
@@ -130,8 +131,8 @@ class DetailActivity : BaseActivity() {
             getString(R.string.stat_avg_session) to nf.format(s.avgPerSession),
             getString(R.string.stat_best_session) to nf.format(s.bestSession),
             getString(R.string.stat_avg_day) to nf.format(s.avgPerActiveDay),
-            getString(R.string.stat_streak) to resources.getQuantityString(R.plurals.days, s.currentStreak, s.currentStreak),
-            getString(R.string.stat_longest_streak) to resources.getQuantityString(R.plurals.days, s.longestStreak, s.longestStreak),
+            getString(R.string.stat_streak) to resources.getQuantityString(R.plurals.days, s.currentStreak, nf.format(s.currentStreak)),
+            getString(R.string.stat_longest_streak) to resources.getQuantityString(R.plurals.days, s.longestStreak, nf.format(s.longestStreak)),
             getString(R.string.stat_active_days) to nf.format(s.activeDays),
             getString(R.string.stat_best_day) to (bestDay?.let { "${nf.format(it.second)}\n${it.first.format(df)}" } ?: "—"),
         )
@@ -153,7 +154,7 @@ class DetailActivity : BaseActivity() {
 
         drawChart()
         val hours = db.hourlyCounts(d.id)
-        hourChart.setBars(hours.mapIndexed { h, v -> com.dhikr.bubble.data.Bar(h.toString(), v) }, every = 3)
+        hourChart.setBars(hours.mapIndexed { h, v -> com.dhikr.bubble.data.Bar(nf.format(h), v) }, every = 3)
         drawSessions(d)
     }
 
@@ -167,6 +168,21 @@ class DetailActivity : BaseActivity() {
         }
     }
 
+    private val sessionFmt by lazy {
+        DateTimeFormatter.ofPattern("EEE d MMM yyyy  ·  HH:mm", appLocale)
+    }
+
+    private fun duration(totalSeconds: Long): String {
+        val h = totalSeconds / 3600
+        val m = (totalSeconds % 3600) / 60
+        val sec = totalSeconds % 60
+        return when {
+            h > 0 -> getString(R.string.duration_hm, nf.format(h), nf.format(m))
+            m > 0 -> getString(R.string.duration_ms, nf.format(m), nf.format(sec))
+            else -> getString(R.string.duration_s, nf.format(sec))
+        }
+    }
+
     private fun drawSessions(d: Dhikr) {
         val sessions = db.sessions(d.id)
         sessionsList.removeAllViews()
@@ -176,13 +192,10 @@ class DetailActivity : BaseActivity() {
             val row = inflater.inflate(R.layout.item_session, sessionsList, false)
             val isLive = s.endedAt == null
             val count = if (isLive && BubbleState.sessionId == s.id) BubbleState.count else s.count
-            row.findViewById<TextView>(R.id.when_).text = DateUtils.formatDateTime(
-                this, s.startedAt,
-                DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_SHOW_WEEKDAY or
-                    DateUtils.FORMAT_ABBREV_ALL
-            )
+            row.findViewById<TextView>(R.id.when_).text =
+                Instant.ofEpochMilli(s.startedAt).atZone(ZoneId.systemDefault()).format(sessionFmt)
             row.findViewById<TextView>(R.id.duration).text = if (isLive) getString(R.string.running_now)
-            else DateUtils.formatElapsedTime(((s.endedAt!! - s.startedAt) / 1000).coerceAtLeast(0))
+            else duration(((s.endedAt!! - s.startedAt) / 1000).coerceAtLeast(0))
             row.findViewById<TextView>(R.id.count).text = nf.format(count)
             row.setOnLongClickListener {
                 MaterialAlertDialogBuilder(this)

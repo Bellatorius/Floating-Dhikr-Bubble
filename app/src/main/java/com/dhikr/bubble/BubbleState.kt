@@ -40,6 +40,16 @@ object Prefs {
     fun vibrate(ctx: Context) = p(ctx).getBoolean("vibrate", true)
     fun setVibrate(ctx: Context, v: Boolean) = p(ctx).edit().putBoolean("vibrate", v).apply()
 
+    /** 0 = light, 1 = medium, 2 = strong. */
+    fun vibrationStrength(ctx: Context) = p(ctx).getInt("vibe_strength", 1).coerceIn(0, 2)
+    fun setVibrationStrength(ctx: Context, v: Int) = p(ctx).edit().putInt("vibe_strength", v).apply()
+
+    fun language(ctx: Context): String = p(ctx).getString("lang", "") ?: ""
+    fun setLanguage(ctx: Context, v: String) = p(ctx).edit().putString("lang", v).apply()
+
+    fun lastCrash(ctx: Context): String? = p(ctx).getString("last_crash", null)
+    fun setLastCrash(ctx: Context, v: String?) = p(ctx).edit().putString("last_crash", v).commit()
+
     /** Bubble diameter in dp. */
     fun bubbleSize(ctx: Context) = p(ctx).getInt("size", 64)
     fun setBubbleSize(ctx: Context, v: Int) = p(ctx).edit().putInt("size", v).apply()

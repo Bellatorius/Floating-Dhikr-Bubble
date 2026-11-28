@@ -23,6 +23,7 @@ class MainActivity : BaseActivity() {
     private lateinit var activeDot: TextView
 
     private val listener: () -> Unit = { refresh() }
+    private val nf by lazy { java.text.NumberFormat.getIntegerInstance(appLocale) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -46,6 +47,7 @@ class MainActivity : BaseActivity() {
         super.onResume()
         BubbleState.addListener(listener)
         refresh()
+        showLastCrashIfAny()
     }
 
     override fun onPause() {
@@ -66,7 +68,9 @@ class MainActivity : BaseActivity() {
             Prefs.setVibrate(this, v)
             true
         }
-        R.id.size -> { showSettingsDialog(); true }
+        R.id.vibration_strength -> { showVibrationDialog(); true }
+        R.id.size -> { showSizeDialog(); true }
+        R.id.language -> { showLanguageDialog(); true }
         else -> super.onOptionsItemSelected(item)
     }
 
@@ -80,7 +84,7 @@ class MainActivity : BaseActivity() {
             activeCard.visibility = View.VISIBLE
             val count = if (BubbleState.sessionId == active.id) BubbleState.count else active.count
             activeTitle.text = activeDhikr.name
-            activeText.text = getString(R.string.active_session_count, count)
+            activeText.text = getString(R.string.active_session_count, nf.format(count))
             activeDot.background = circle(activeDhikr.color)
             activeDot.text = activeDhikr.name.take(1)
             activeCard.setOnClickListener { openDetail(activeDhikr.id) }
@@ -97,7 +101,8 @@ class MainActivity : BaseActivity() {
             dot.background = circle(s.dhikr.color)
             dot.text = s.dhikr.name.take(1)
             row.findViewById<TextView>(R.id.name).text = s.dhikr.name
-            row.findViewById<TextView>(R.id.sub).text = getString(R.string.today_total, s.today, s.total)
+            row.findViewById<TextView>(R.id.sub).text =
+                getString(R.string.today_total, nf.format(s.today), nf.format(s.total))
             val btn = row.findViewById<MaterialButton>(R.id.startBtn)
             val running = s.dhikr.id == activeId
             btn.setText(if (running) R.string.stop else R.string.start)

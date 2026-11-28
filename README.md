@@ -7,11 +7,14 @@ and tap the bubble from anywhere on your phone to count.
 
 1. Open the app and tap **New bubble**. Give it a name (type your own, e.g. "yes", or pick
    a quick dhikr like سبحان الله), a colour, and an optional target per round (e.g. 33).
+   Choose what the bubble shows: the **name**, the live **count**, **nothing**, or an
+   Islamic **symbol** (ﷲ, ۞, الله, ☪, 📿, 🕌). Long names wrap onto several lines to fill the bubble.
 2. Tap **Start** on that bubble. The first time, Android asks for **Display over other apps**.
    Turn it on and come back.
 3. The bubble now floats over every app:
    - **Tap** to count +1 (with a light vibration).
-   - **Long-press** to see how many you've counted this session, without opening the app.
+   - **Hold** it to see how many you've counted this session, without opening the app.
+     The count stays on the bubble while your finger is down.
    - **Drag** it to move it. It snaps to the screen edge.
    - **Drop it on ✕** at the bottom of the screen to end the session.
    - The notification shows the live count and has **Undo −1** and **End session** buttons.
@@ -21,6 +24,9 @@ and tap the bubble from anywhere on your phone to count.
    - Current and longest streak, active days, best day
    - Bar charts for the last 7 days, the last 30 days, weeks and months, plus taps by time of day
    - Every session with its date, length and count. Long-press a session to delete it.
+
+The app is in **English and Arabic** (menu → Language), and follows your phone's
+language by default. The menu also has vibration on/off, vibration strength and bubble size.
 
 If you set a target, a ring on the bubble fills up as you count, and the phone vibrates
 each time you reach the target.
