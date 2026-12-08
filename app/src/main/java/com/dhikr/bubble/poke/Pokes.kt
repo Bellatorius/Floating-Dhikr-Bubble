@@ -55,7 +55,7 @@ object Pokes {
     /** Fetches pokes whose push did not arrive. */
     fun sync(ctx: Context) {
         val app = ctx.applicationContext
-        if (!Api.configured || !Account.signedIn(app)) return
+        if (!Api.configured || !Account.registered(app)) return
         io.execute {
             try {
                 Api.inbox(app).forEach { receive(app, it) }
@@ -141,7 +141,7 @@ object Push {
     /** Gets the push settings from the server, starts Firebase and sends this phone's token. */
     fun register(ctx: Context) {
         val app = ctx.applicationContext
-        if (!Api.configured || !Account.signedIn(app)) return
+        if (!Api.configured || !Account.registered(app)) return
         io.execute {
             try {
                 if (FirebaseApp.getApps(app).isEmpty()) {
@@ -157,7 +157,7 @@ object Push {
     }
 
     fun upload(ctx: Context, token: String) {
-        if (!Account.signedIn(ctx)) return
+        if (!Account.registered(ctx)) return
         io.execute { runCatching { Api.setFcmToken(ctx, token) }.onFailure { Log.w(TAG, "upload: $it") } }
     }
 
@@ -173,7 +173,7 @@ class DhikrMessagingService : FirebaseMessagingService() {
 
     override fun onMessageReceived(msg: RemoteMessage) {
         val d = msg.data
-        val from = Person(d["from_id"]?.toLongOrNull() ?: 0, d["from_name"] ?: "?", d["from_phone"] ?: "")
+        val from = Person(d["from_id"]?.toLongOrNull() ?: 0, d["from_name"] ?: "?", d["from_code"] ?: "")
         val text = d["text"] ?: return
         val count = d["count"]?.toIntOrNull()?.coerceAtLeast(1) ?: 1
         when (d["type"]) {

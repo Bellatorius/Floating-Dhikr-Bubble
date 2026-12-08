@@ -2,6 +2,6 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
     <item android:id="@+id/refresh" android:title="@string/refresh" app:showAsAction="never" />
-    <item android:id="@+id/sign_out" android:title="@string/sign_out" app:showAsAction="never" />
+    <item android:id="@+id/change_name" android:title="@string/change_name" app:showAsAction="never" />
     <item android:id="@+id/delete_account" android:title="@string/delete_account" app:showAsAction="never" />
 </menu>

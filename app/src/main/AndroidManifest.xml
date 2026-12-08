@@ -35,11 +35,6 @@
             </intent-filter>
         </activity>
 
-        <activity
-            android:name=".DetailActivity"
-            android:exported="false"
-            android:parentActivityName=".MainActivity" />
-
         <service
             android:name=".BubbleService"
             android:exported="false"
@@ -54,11 +49,6 @@
             android:exported="false"
             android:launchMode="singleTop"
             android:parentActivityName=".MainActivity" />
-
-        <activity
-            android:name=".poke.AccountActivity"
-            android:exported="false"
-            android:windowSoftInputMode="adjustResize" />
 
         <service
             android:name=".poke.PokeService"

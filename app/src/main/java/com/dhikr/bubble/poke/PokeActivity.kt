@@ -1,21 +1,28 @@
 package com.dhikr.bubble.poke
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.text.InputType
 import android.text.format.DateUtils
 import android.view.LayoutInflater
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import android.widget.ArrayAdapter
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.dhikr.bubble.BaseActivity
@@ -25,15 +32,27 @@ import com.dhikr.bubble.R
 import com.dhikr.bubble.circle
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.card.MaterialCardView
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
 import com.google.android.material.textfield.MaterialAutoCompleteTextView
 import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.qrcode.QRCodeWriter
+import java.io.IOException
 import kotlin.concurrent.thread
 
-/** People you can poke with a dhikr, and the pokes you got. */
+/**
+ * Poke friends. No sign-in: the first time, you type your name and get a friend code (and its
+ * QR). Friends add each other by typing or scanning that code, then poke each other with a dhikr.
+ */
 class PokeActivity : BaseActivity() {
 
     private lateinit var peopleList: LinearLayout
@@ -41,7 +60,7 @@ class PokeActivity : BaseActivity() {
     private lateinit var notice: TextView
     private lateinit var progress: View
     private var contacts: List<Person> = emptyList()
-    private var askedLogin = false
+    private var askingName = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,7 +75,10 @@ class PokeActivity : BaseActivity() {
         receivedList = findViewById(R.id.received)
         notice = findViewById(R.id.notice)
         progress = findViewById(R.id.progress)
-        findViewById<ExtendedFloatingActionButton>(R.id.addFab).setOnClickListener { addPersonDialog() }
+        findViewById<ExtendedFloatingActionButton>(R.id.addFab).setOnClickListener { addFriendDialog() }
+        findViewById<MaterialButton>(R.id.shareCode).setOnClickListener { shareCode() }
+        findViewById<MaterialButton>(R.id.copyCode).setOnClickListener { copyCode() }
+        findViewById<TextView>(R.id.myName).setOnClickListener { nameDialog(rename = true) }
     }
 
     override fun onResume() {
@@ -66,14 +88,16 @@ class PokeActivity : BaseActivity() {
             renderReceived()
             return
         }
-        if (!Account.signedIn(this)) {
-            if (askedLogin) { finish(); return }
-            askedLogin = true
-            startActivity(Intent(this, AccountActivity::class.java))
+        if (!Account.registered(this)) {
+            showMe(null)
+            if (!askingName) nameDialog(rename = false)
+            renderReceived()
             return
         }
         val me = Account.me(this)!!
-        findViewById<TextView>(R.id.me).text = getString(R.string.signed_in_as, me.name, me.phone)
+        showMe(me)
+        // Accounts from the phone + password version have no code saved yet.
+        if (me.code.isEmpty()) background({ Api.me(this) }) { showMe(it) }
         askNotificationPermission()
         if (!Settings.canDrawOverlays(this)) {
             showNotice(getString(R.string.poke_overlay_hint)) {
@@ -87,6 +111,77 @@ class PokeActivity : BaseActivity() {
         load()
         renderReceived()
     }
+
+    // ---------------- my code ----------------
+
+    private fun showMe(me: Person?) {
+        val card = findViewById<MaterialCardView>(R.id.myCard)
+        if (me == null || me.code.isEmpty()) { card.visibility = View.GONE; return }
+        card.visibility = View.VISIBLE
+        findViewById<TextView>(R.id.myCode).text = me.prettyCode
+        findViewById<TextView>(R.id.myName).text = getString(R.string.your_name_is, me.name)
+        val qr = findViewById<ImageView>(R.id.myQr)
+        if (qr.tag != me.code) {
+            qr.setImageBitmap(qrBitmap(Api.friendLink(me.code), 512))
+            qr.tag = me.code
+        }
+        invalidateOptionsMenu()
+    }
+
+    private fun qrBitmap(text: String, size: Int): Bitmap {
+        val m = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, size, size, mapOf(EncodeHintType.MARGIN to 1))
+        val px = IntArray(size * size) { i -> if (m[i % size, i / size]) Color.BLACK else Color.WHITE }
+        return Bitmap.createBitmap(px, size, size, Bitmap.Config.ARGB_8888)
+    }
+
+    private fun shareCode() {
+        val me = Account.me(this) ?: return
+        val text = getString(R.string.share_code_text, me.prettyCode, Api.friendLink(me.code))
+        startActivity(Intent.createChooser(
+            Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
+    }
+
+    private fun copyCode() {
+        val me = Account.me(this) ?: return
+        getSystemService(ClipboardManager::class.java)
+            .setPrimaryClip(ClipData.newPlainText("code", me.prettyCode))
+        Toast.makeText(this, R.string.copied, Toast.LENGTH_SHORT).show()
+    }
+
+    /** First time: ask for a name and get a code. Later: change the name. */
+    private fun nameDialog(rename: Boolean) {
+        val (view, layout, input) = inputDialogView()
+        layout.hint = getString(R.string.your_name)
+        input.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS or InputType.TYPE_TEXT_VARIATION_PERSON_NAME
+        if (rename) input.setText(Account.me(this)?.name.orEmpty())
+        askingName = true
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(if (rename) R.string.change_name else R.string.welcome_pokes)
+            .setMessage(if (rename) null else getString(R.string.welcome_pokes_text))
+            .setView(view)
+            .setPositiveButton(if (rename) R.string.save else R.string.get_my_code, null)
+            .setNegativeButton(android.R.string.cancel) { _, _ -> if (!rename) finish() }
+            .setOnDismissListener { askingName = false }
+            .setCancelable(rename)
+            .show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val name = input.text?.toString()?.trim().orEmpty()
+            if (name.isEmpty()) { layout.error = getString(R.string.err_bad_name); return@setOnClickListener }
+            dialog.dismiss()
+            background({ if (rename) Api.rename(this, name) else Api.register(this, name) }) { me ->
+                showMe(me)
+                if (!rename) onResume()
+            }
+        }
+        input.requestFocus()
+    }
+
+    private fun inputDialogView(): Triple<View, TextInputLayout, TextInputEditText> {
+        val view = LayoutInflater.from(this).inflate(R.layout.dialog_code, null)
+        return Triple(view, view.findViewById(R.id.inputLayout), view.findViewById(R.id.input))
+    }
+
+    // ---------------- notices and menu ----------------
 
     private fun showNotice(text: String, onClick: (() -> Unit)? = null) {
         notice.text = text
@@ -108,30 +203,15 @@ class PokeActivity : BaseActivity() {
     }
 
     override fun onPrepareOptionsMenu(menu: Menu): Boolean {
-        val inside = Account.signedIn(this)
-        menu.findItem(R.id.sign_out).isVisible = inside
+        val inside = Account.registered(this)
+        menu.findItem(R.id.change_name).isVisible = inside
         menu.findItem(R.id.delete_account).isVisible = inside
         return super.onPrepareOptionsMenu(menu)
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean = when (item.itemId) {
         R.id.refresh -> { Pokes.sync(this); load(); true }
-        R.id.sign_out -> {
-            MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.sign_out)
-                .setMessage(R.string.sign_out_message)
-                .setPositiveButton(R.string.sign_out) { _, _ ->
-                    background({
-                        // Stop pushes to this phone, then end the session on the server.
-                        runCatching { Api.setFcmToken(this, null) }
-                        Push.unregister(this)
-                        Api.logout(this)
-                    }) { finish() }
-                }
-                .setNegativeButton(android.R.string.cancel, null)
-                .show()
-            true
-        }
+        R.id.change_name -> { nameDialog(rename = true); true }
         R.id.delete_account -> {
             MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.delete_account)
@@ -150,7 +230,7 @@ class PokeActivity : BaseActivity() {
     }
 
     /** Runs [work] off the main thread, then [then] on it; failures are shown as a message. */
-    private fun <T> background(work: () -> T, quiet: Boolean = false, then: (T) -> Unit) {
+    private fun <T> background(work: () -> T, then: (T) -> Unit) {
         progress.visibility = View.VISIBLE
         thread {
             val result = runCatching(work)
@@ -158,12 +238,14 @@ class PokeActivity : BaseActivity() {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 progress.visibility = View.GONE
                 result.onSuccess(then).onFailure { e ->
-                    if (!quiet) Toast.makeText(this, errorText(e as? Exception ?: Exception(e)), Toast.LENGTH_LONG).show()
-                    if (!Account.signedIn(this)) finish()
+                    Toast.makeText(this, errorText(e), Toast.LENGTH_LONG).show()
+                    if (!Account.registered(this)) recreate()
                 }
             }
         }
     }
+
+    // ---------------- friends ----------------
 
     private fun load() {
         background({ Api.contacts(this) }) { contacts = it; renderPeople() }
@@ -182,7 +264,7 @@ class PokeActivity : BaseActivity() {
             }
             row.findViewById<TextView>(R.id.name).text = c.name
             row.findViewById<TextView>(R.id.sub).text =
-                if (c.blocked) getString(R.string.blocked) else "⁦${c.phone}⁩"
+                if (c.blocked) getString(R.string.blocked) else "⁦${c.prettyCode}⁩"
             row.findViewById<MaterialButton>(R.id.startBtn).apply {
                 visibility = if (c.blocked) View.GONE else View.VISIBLE
                 setOnClickListener { pokeDialog(c) }
@@ -245,48 +327,50 @@ class PokeActivity : BaseActivity() {
         }
     }
 
-    private fun addPersonDialog() {
-        if (!Api.configured || !Account.signedIn(this)) return
-        val view = LayoutInflater.from(this).inflate(R.layout.dialog_phone, null)
-        val input = view.findViewById<TextInputEditText>(R.id.phone)
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.add_person)
+    private fun addFriendDialog() {
+        if (!Api.configured) return
+        if (!Account.registered(this)) { nameDialog(rename = false); return }
+        val (view, layout, input) = inputDialogView()
+        layout.hint = getString(R.string.friend_code)
+        layout.helperText = getString(R.string.friend_code_helper)
+        input.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        input.textDirection = View.TEXT_DIRECTION_LTR
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.add_friend)
             .setView(view)
-            .setPositiveButton(R.string.add) { _, _ ->
-                val phone = input.text?.toString()?.trim().orEmpty()
-                if (phone.isEmpty()) return@setPositiveButton
-                progress.visibility = View.VISIBLE
-                thread {
-                    val r = runCatching { Api.addContact(this, phone) }
-                    runOnUiThread {
-                        if (isFinishing || isDestroyed) return@runOnUiThread
-                        progress.visibility = View.GONE
-                        r.onSuccess {
-                            Toast.makeText(this, getString(R.string.person_added, it.name), Toast.LENGTH_SHORT).show()
-                            load()
-                        }.onFailure { e ->
-                            if (e is ApiError && e.code == "not_on_app") inviteDialog()
-                            else Toast.makeText(this, errorText(e as? Exception ?: Exception(e)), Toast.LENGTH_LONG).show()
-                        }
-                    }
-                }
-            }
+            .setPositiveButton(R.string.add) { _, _ -> addFriend(input.text?.toString().orEmpty()) }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
+        view.findViewById<MaterialButton>(R.id.scan).apply {
+            visibility = View.VISIBLE
+            setOnClickListener { dialog.dismiss(); scanFriend() }
+        }
         input.requestFocus()
     }
 
-    private fun inviteDialog() {
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.err_not_on_app)
-            .setMessage(R.string.invite_message)
-            .setPositiveButton(R.string.invite) { _, _ ->
-                val text = getString(R.string.invite_text, "https://github.com/Bellatorius/Floating-Dhikr-Bubble/releases/latest")
-                startActivity(Intent.createChooser(
-                    Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
+    /** Google's code scanner: no camera permission needed, the scanning screen is Google's. */
+    private fun scanFriend() {
+        val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
+        GmsBarcodeScanning.getClient(this, options).startScan()
+            .addOnSuccessListener { code -> code.rawValue?.let { addFriend(it) } }
+            .addOnFailureListener { Toast.makeText(this, R.string.scan_failed, Toast.LENGTH_LONG).show() }
+    }
+
+    private fun addFriend(raw: String) {
+        val code = Api.parseCode(raw)
+        if (code.isEmpty()) return
+        progress.visibility = View.VISIBLE
+        thread {
+            val r = runCatching { Api.addContact(this, code) }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                progress.visibility = View.GONE
+                r.onSuccess {
+                    Toast.makeText(this, getString(R.string.person_added, it.name), Toast.LENGTH_SHORT).show()
+                    load()
+                }.onFailure { e -> Toast.makeText(this, errorText(e), Toast.LENGTH_LONG).show() }
             }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        }
     }
 
     private fun pokeDialog(to: Person, preset: String? = null) {
@@ -323,5 +407,21 @@ class PokeActivity : BaseActivity() {
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
+    }
+
+    /** A message for the user about a failed server call. */
+    private fun errorText(e: Throwable): String = when (e) {
+        is ApiError -> when (e.code) {
+            "bad_name" -> getString(R.string.err_bad_name)
+            "bad_code" -> getString(R.string.err_bad_code)
+            "no_such_code" -> getString(R.string.err_no_such_code)
+            "is_you" -> getString(R.string.err_is_you)
+            "too_many", "too_fast" -> getString(R.string.err_too_many)
+            "signed_out" -> getString(R.string.err_signed_out)
+            "not_configured" -> getString(R.string.err_not_configured)
+            else -> getString(R.string.err_server, e.code)
+        }
+        is IOException -> getString(R.string.err_network)
+        else -> getString(R.string.err_server, e.javaClass.simpleName)
     }
 }

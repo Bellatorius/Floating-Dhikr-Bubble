@@ -51,11 +51,10 @@ class BubbleService : Service() {
         private const val ACTION_STOP = "com.dhikr.bubble.STOP"
         private const val ACTION_UNDO = "com.dhikr.bubble.UNDO"
         private const val ACTION_REFRESH = "com.dhikr.bubble.REFRESH"
+        private const val ACTION_STACK = "com.dhikr.bubble.STACK"
         private const val EXTRA_STEPS = "steps"
         private const val EXTRA_NAME = "name"
         private const val EXTRA_REMINDER = "reminder"
-        /** A reminder bubble that is not tapped goes away after this long. */
-        private const val REMINDER_TIMEOUT_MS = 90_000L
         private const val CHANNEL = "bubble"
         private const val NOTIF_ID = 7
 
@@ -71,13 +70,24 @@ class BubbleService : Service() {
             )
         }
 
-        /** A random reminder: say [dhikrId] [times] times, counting down. */
-        fun startReminder(ctx: Context, dhikrId: Long, times: Int) {
+        /** Random reminders: say each dhikr its number of times, counting down, one after another. */
+        fun startReminder(ctx: Context, steps: List<Step>) {
             ctx.startForegroundService(
                 Intent(ctx, BubbleService::class.java).setAction(ACTION_START)
-                    .putExtra(EXTRA_STEPS, Routine.encode(listOf(Step(dhikrId, times.coerceAtLeast(1)))))
+                    .putExtra(EXTRA_STEPS, Routine.encode(steps))
                     .putExtra(EXTRA_NAME, "")
                     .putExtra(EXTRA_REMINDER, true)
+            )
+        }
+
+        /**
+         * Another reminder came while a reminder bubble is still waiting: add it to that bubble's
+         * stack instead of dropping it, so every missed one gets said.
+         */
+        fun stack(ctx: Context, step: Step) {
+            ctx.startForegroundService(
+                Intent(ctx, BubbleService::class.java).setAction(ACTION_STACK)
+                    .putExtra(EXTRA_STEPS, Routine.encode(listOf(step)))
             )
         }
 
@@ -123,17 +133,8 @@ class BubbleService : Service() {
     private var runName = ""
     /** The last step is done; the bubble shows a tick for a moment before closing. */
     private var finishing = false
-    /** This bubble was popped up by a random reminder. */
+    /** This bubble was popped up by a random reminder. It stays until it is said or dismissed. */
     private var reminder = false
-    private val reminderTimeout = Runnable {
-        // Ignored: leave quietly. An untouched reminder leaves no empty session behind.
-        val sid = sessionId
-        if (sid >= 0) {
-            if (count == 0) db.deleteSessionIfEmpty(sid) else db.endSession(sid)
-        }
-        finishing = true
-        shutdown()
-    }
 
     /** Count-down target for the current step, or 0 when counting up. */
     private val currentTarget: Int get() = steps.getOrNull(stepIndex)?.count ?: 0
@@ -157,6 +158,13 @@ class BubbleService : Service() {
             ACTION_STOP -> { endSession(); return START_NOT_STICKY }
             ACTION_UNDO -> { undo(); return START_STICKY }
             ACTION_REFRESH -> { reloadDhikr(); return START_STICKY }
+            ACTION_STACK -> {
+                // Started with startForegroundService(): must (re)confirm foreground.
+                foreground = false
+                if (!goForeground()) { stopSelf(); return START_NOT_STICKY }
+                Routine.decode(intent.getStringExtra(EXTRA_STEPS) ?: "").forEach { addToStack(it) }
+                return START_STICKY
+            }
         }
 
         // Must promote to foreground quickly after startForegroundService().
@@ -183,7 +191,6 @@ class BubbleService : Service() {
                 bubble?.pulse(true)
                 vibrate(longArrayOf(0, 90, 90, 90))
                 Toast.makeText(this, getString(R.string.reminder_say, currentTarget, isolate(d.name)), Toast.LENGTH_LONG).show()
-                main.postDelayed(reminderTimeout, REMINDER_TIMEOUT_MS)
             }
         } else {
             // Restarted by the system: resume the session (and routine step) that was running.
@@ -194,10 +201,11 @@ class BubbleService : Service() {
             val idx = Prefs.runIndex(this)
             if (saved.getOrNull(idx)?.dhikrId == d.id) {
                 steps = saved; stepIndex = idx; runName = Prefs.runName(this)
+                reminder = Prefs.runReminder(this)
             } else {
                 steps = listOf(Step(d.id, 0)); stepIndex = 0; runName = ""
+                reminder = false
             }
-            reminder = false
             dhikr = d
             sessionId = session.id
             count = session.count
@@ -219,7 +227,7 @@ class BubbleService : Service() {
                 val session = db.startSession(d.id)
                 sessionId = session.id
                 count = 0
-                Prefs.saveRun(this, steps, stepIndex, runName)
+                Prefs.saveRun(this, steps, stepIndex, runName, reminder)
                 publish()
                 showBubble()
                 updateNotification()
@@ -230,7 +238,27 @@ class BubbleService : Service() {
         return false
     }
 
+    /** A reminder for a bubble that is busy: stack it here, or keep it for when this session ends. */
+    private fun addToStack(step: Step) {
+        if (db.dhikr(step.dhikrId) == null) return
+        if (reminder && !finishing && sessionId >= 0) {
+            steps = steps + step
+            Prefs.saveRun(this, steps, stepIndex, runName, reminder)
+            publish()
+            dhikr?.let { d -> bubble?.let { applyTo(it, d) } }
+            bubble?.pulse(true)
+            vibrate(longArrayOf(0, 90, 90, 90))
+            updateNotification()
+        } else {
+            Prefs.addPendingReminder(this, step)
+        }
+    }
+
+    /** How many reminder dhikr are waiting, counting the current one. */
+    private val stacked: Int get() = if (reminder) steps.size - stepIndex else 0
+
     private fun publish() {
+        BubbleState.reminder = reminder
         BubbleState.set(sessionId, dhikr?.id ?: -1, count, currentTarget, stepIndex, steps.size)
     }
 
@@ -245,10 +273,6 @@ class BubbleService : Service() {
         io.execute { db.addClick(sid, d.id, ts) }
         BubbleState.setCount(count)
         bubble?.count = count
-        if (reminder) {
-            main.removeCallbacks(reminderTimeout)
-            main.postDelayed(reminderTimeout, REMINDER_TIMEOUT_MS)
-        }
 
         val target = currentTarget
         if (target > 0) {
@@ -363,6 +387,18 @@ class BubbleService : Service() {
         if (foreground) ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         foreground = false
         stopSelf()
+        // Reminders that came during this session now get their turn.
+        val pending = Prefs.pendingReminders(this)
+        if (pending.isNotEmpty() && Settings.canDrawOverlays(this)) {
+            Prefs.clearPendingReminders(this)
+            // A fresh handler: onDestroy() clears this service's own one.
+            val app = applicationContext
+            Handler(Looper.getMainLooper()).postDelayed({
+                try { startReminder(app, pending) } catch (_: Exception) {
+                    pending.forEach { Prefs.addPendingReminder(app, it) }
+                }
+            }, 600)
+        }
     }
 
     override fun onDestroy() {
@@ -418,6 +454,8 @@ class BubbleService : Service() {
         v.target = if (cd > 0) 0 else d.target
         v.reveal = Prefs.reveal(this)
         v.count = count
+        // Missed reminders stack up: the badge says how many are waiting.
+        v.badge = if (stacked > 1) stacked.toString() else null
         v.contentDescription = d.name
     }
 

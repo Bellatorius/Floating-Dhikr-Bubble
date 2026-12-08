@@ -1,6 +1,6 @@
 # Poke server
 
-Accounts (phone number and password), people lists and pokes for Floating Dhikr Bubble.
+Friend codes, friend lists and pokes for Floating Dhikr Bubble.
 It runs on **Cloudflare Workers** with a **D1** database. Pushes go through **Firebase
 Cloud Messaging**, so a poke reaches a phone within seconds even when the app is closed.
 All three services are free at this app's size: Workers allows 100,000 requests a day, D1
@@ -79,17 +79,16 @@ $env:POKE_SERVER = 'http://10.0.2.2:8787'; gradle assembleRelease
 
 ## API
 
-All requests and responses are JSON. Send `Authorization: Bearer <token>` after signing in.
+All requests and responses are JSON. Send `Authorization: Bearer <token>` (from `/register`).
 
 | Method | Path | Body | Notes |
 |---|---|---|---|
 | GET | `/config` | | Public Firebase values, or `{push:false}` |
-| POST | `/signup` | `phone, password, name` | Returns `{token, user}` |
-| POST | `/login` | `phone, password` | 10 wrong tries per number per hour |
-| POST | `/logout` | | |
+| POST | `/register` | `name` | Returns `{token, user:{id,name,code}}`; 20 a day per IP |
+| GET | `/f/:code` | | Small web page with the name, the code and the app download link (the QR points here) |
 | GET / POST / DELETE | `/me` | `name?`, `fcm?` | DELETE removes the account and its data |
 | GET | `/contacts` | | People you added; `blocked` marks the ones you block |
-| POST | `/contacts` | `phone` | 404 `not_on_app` if nobody has that number; 60 look-ups a day |
+| POST | `/contacts` | `code` | Accepts `K7P-2QX`, lower case or a `/f/CODE` link. Adds both ways. 404 `no_such_code`, 400 `bad_code` / `is_you`; 60 look-ups a day |
 | DELETE | `/contacts/:id` | | |
 | POST | `/contacts/:id/block` | `blocked` | Their pokes are dropped silently |
 | POST | `/pokes` | `to, text, count` | 100 a day; one every 10 s per person |
@@ -97,6 +96,10 @@ All requests and responses are JSON. Send `Authorization: Bearer <token>` after 
 | POST | `/pokes/:id/ack` | | The phone showed it |
 | POST | `/pokes/:id/done` | | Finished; the sender gets a "done" push |
 
-Passwords are stored as PBKDF2-SHA256 hashes (100,000 rounds, random salt). Sign-in tokens
-are stored only as SHA-256 hashes. Phone numbers are **not verified** by SMS, so anyone can
-sign up with a number that isn't theirs. Blocking is the remedy for unwanted pokes.
+There is no login: the first time, the app sends only a name and gets a random 6-character
+code (alphabet `23456789ABCDEFGHJKMNPQRSTUVWXYZ`, no look-alike characters) and a token. Tokens
+are stored only as SHA-256 hashes. Knowing a code lets someone add you and poke you; blocking
+is the remedy for unwanted pokes.
+
+`migrate-codes.sql` moved the first (phone + password) database to codes; it has been run on
+the live database. The old `phone`/`pw_*` columns stay, unused.

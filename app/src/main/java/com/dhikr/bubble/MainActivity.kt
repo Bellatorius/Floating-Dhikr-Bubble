@@ -105,7 +105,7 @@ class MainActivity : BaseActivity() {
             }
             activeDot.background = circle(activeDhikr.color)
             activeDot.text = activeDhikr.name.take(1)
-            activeCard.setOnClickListener { openDetail(activeDhikr.id) }
+            activeCard.setOnClickListener { showDhikrDialog(activeDhikr) { refresh() } }
         } else {
             activeCard.visibility = View.GONE
         }
@@ -120,8 +120,10 @@ class MainActivity : BaseActivity() {
             dot.background = circle(s.dhikr.color)
             dot.text = s.dhikr.name.take(1)
             row.findViewById<TextView>(R.id.name).text = s.dhikr.name
-            row.findViewById<TextView>(R.id.sub).text =
-                getString(R.string.today_total, nf.format(s.today), nf.format(s.total))
+            row.findViewById<TextView>(R.id.sub).apply {
+                visibility = if (s.dhikr.target > 0) View.VISIBLE else View.GONE
+                text = getString(R.string.target_n, nf.format(s.dhikr.target))
+            }
             val btn = row.findViewById<MaterialButton>(R.id.startBtn)
             val running = s.dhikr.id == activeId
             btn.setText(if (running) R.string.stop else R.string.start)
@@ -129,7 +131,9 @@ class MainActivity : BaseActivity() {
             btn.setOnClickListener {
                 if (running) { stopBubble(); refresh() } else askAndStart(s.dhikr)
             }
-            row.setOnClickListener { openDetail(s.dhikr.id) }
+            // Tap = edit, hold = delete.
+            row.setOnClickListener { showDhikrDialog(s.dhikr) { refresh() } }
+            row.setOnLongClickListener { confirmDelete(s.dhikr); true }
             list.addView(row)
         }
 
@@ -157,7 +161,16 @@ class MainActivity : BaseActivity() {
         }
     }
 
-    private fun openDetail(id: Long) {
-        startActivity(Intent(this, DetailActivity::class.java).putExtra(DetailActivity.EXTRA_ID, id))
+    private fun confirmDelete(d: com.dhikr.bubble.data.Dhikr) {
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(getString(R.string.delete_title, d.name))
+            .setMessage(R.string.delete_message)
+            .setPositiveButton(R.string.delete) { _, _ ->
+                if (db.activeSession()?.dhikrId == d.id) stopBubble()
+                db.deleteDhikr(d.id)
+                refresh()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 }

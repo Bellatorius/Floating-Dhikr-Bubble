@@ -202,7 +202,11 @@ class BubbleView(context: Context) : View(context) {
         val by = pad + br
         canvas.drawCircle(bx, by + density, br, badgeRim)
         canvas.drawCircle(bx, by, br, badgeFill)
+        // Dark text on the white badge (a number); emoji keep their own colours.
+        val old = textPaint.color
+        textPaint.color = ColorUtils.blendARGB(color, Color.BLACK, 0.35f)
         drawSingleLine(canvas, b, bx, by, br * 1.25f, br * 1.6f)
+        textPaint.color = old
     }
 
     private fun drawSingleLine(canvas: Canvas, s: String, cx: Float, cy: Float, startSize: Float, maxWidth: Float) {

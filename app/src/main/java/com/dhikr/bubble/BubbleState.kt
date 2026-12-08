@@ -23,6 +23,8 @@ object BubbleState {
         private set
     var steps: Int = 1
         private set
+    /** The running bubble was popped up by a random reminder. */
+    var reminder: Boolean = false
     val running: Boolean get() = sessionId >= 0
     val countdown: Boolean get() = target > 0
     val remaining: Int get() = (target - count).coerceAtLeast(0)
@@ -38,7 +40,7 @@ object BubbleState {
 
     fun setCount(count: Int) { this.count = count; dispatch() }
 
-    fun clear() { set(-1, -1, 0) }
+    fun clear() { reminder = false; set(-1, -1, 0) }
 
     fun addListener(l: () -> Unit) { listeners += l }
     fun removeListener(l: () -> Unit) { listeners -= l }
@@ -99,10 +101,19 @@ object Prefs {
     fun setRemindNext(ctx: Context, v: Long) = p(ctx).edit().putLong("remind_next", v).apply()
 
     /** The running routine, so it survives the service being restarted by the system. */
-    fun saveRun(ctx: Context, steps: List<Step>, index: Int, name: String) = p(ctx).edit()
-        .putString("run_steps", Routine.encode(steps)).putInt("run_index", index).putString("run_name", name).apply()
+    fun saveRun(ctx: Context, steps: List<Step>, index: Int, name: String, reminder: Boolean = false) = p(ctx).edit()
+        .putString("run_steps", Routine.encode(steps)).putInt("run_index", index).putString("run_name", name)
+        .putBoolean("run_reminder", reminder).apply()
+    fun runReminder(ctx: Context) = p(ctx).getBoolean("run_reminder", false)
+
+    /** Reminders that came while another session was running; they pop up when it ends. */
+    fun pendingReminders(ctx: Context): List<Step> = Routine.decode(p(ctx).getString("pending_reminders", "") ?: "")
+    fun addPendingReminder(ctx: Context, step: Step) = p(ctx).edit()
+        .putString("pending_reminders", Routine.encode(pendingReminders(ctx) + step)).apply()
+    fun clearPendingReminders(ctx: Context) = p(ctx).edit().remove("pending_reminders").apply()
     fun runSteps(ctx: Context): List<Step> = Routine.decode(p(ctx).getString("run_steps", "") ?: "")
     fun runIndex(ctx: Context) = p(ctx).getInt("run_index", 0)
     fun runName(ctx: Context) = p(ctx).getString("run_name", "") ?: ""
-    fun clearRun(ctx: Context) = p(ctx).edit().remove("run_steps").remove("run_index").remove("run_name").apply()
+    fun clearRun(ctx: Context) = p(ctx).edit().remove("run_steps").remove("run_index").remove("run_name")
+        .remove("run_reminder").apply()
 }

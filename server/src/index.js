@@ -1,20 +1,22 @@
 /**
  * Poke server for Floating Dhikr Bubble (Cloudflare Worker + D1).
  *
- * Accounts are phone number + password. People add each other by phone number and can
- * "poke" each other with a dhikr. A poke is pushed to the other phone with Firebase Cloud
- * Messaging (FCM), which wakes the app even when it is closed, and is also kept in an inbox
- * the app reads when it opens, in case the push did not arrive.
+ * No sign-in: the first time someone opens the Poke screen they type their name and get a
+ * short friend code (e.g. K7P2QX) and a token the phone keeps. Friends add each other by
+ * typing or scanning that code, then "poke" each other with a dhikr. A poke is pushed to the
+ * other phone with Firebase Cloud Messaging (FCM), which wakes the app even when it is closed,
+ * and is also kept in an inbox the app reads when it opens, in case the push did not arrive.
  *
  * Secrets / settings (see server/README.md):
  *   FCM_SERVICE_ACCOUNT  secret: the Firebase service-account JSON (only the server has it)
- *   FIREBASE_API_KEY, FIREBASE_APP_ID, FIREBASE_SENDER_ID, FIREBASE_PROJECT_ID
- *                        public values the app needs to register for pushes
+ *   FIREBASE_API_KEY     secret: public app key, kept out of the repo
+ *   FIREBASE_APP_ID, FIREBASE_SENDER_ID, FIREBASE_PROJECT_ID   public values for the app
  */
 
 const DAY = 86_400_000;
-const HOUR = 3_600_000;
-const PBKDF2_ITERATIONS = 100_000; // the most Workers allow
+const CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"; // no 0/O, 1/I/L
+const CODE_LENGTH = 6;
+const APP_URL = "https://github.com/Bellatorius/Floating-Dhikr-Bubble/releases/latest";
 
 export default {
   async fetch(req, env) {
@@ -48,21 +50,20 @@ async function route(req, env) {
   const url = new URL(req.url);
   const p = url.pathname.replace(/\/+$/, "") || "/";
   const m = req.method;
+  let r;
 
   if (p === "/" && m === "GET") return json({ ok: true, name: "dhikr-poke" });
   if (p === "/config" && m === "GET") return json(firebaseConfig(env));
-  if (p === "/signup" && m === "POST") return signup(env, await body(req));
-  if (p === "/login" && m === "POST") return login(env, await body(req));
+  if (p === "/register" && m === "POST") return register(req, env, await body(req));
+  // What a phone camera opens when it scans a friend code that isn't scanned in the app.
+  if ((r = p.match(/^\/f\/([A-Za-z0-9-]+)$/)) && m === "GET") return friendPage(env, r[1]);
 
   const me = await auth(req, env);
-  if (p === "/logout" && m === "POST") return logout(req, env);
   if (p === "/me" && m === "GET") return json({ user: pub(me) });
   if (p === "/me" && m === "POST") return updateMe(env, me, await body(req));
   if (p === "/me" && m === "DELETE") return deleteMe(env, me);
   if (p === "/contacts" && m === "GET") return listContacts(env, me);
   if (p === "/contacts" && m === "POST") return addContact(env, me, await body(req));
-
-  let r;
   if ((r = p.match(/^\/contacts\/(\d+)$/)) && m === "DELETE") return removeContact(env, me, +r[1]);
   if ((r = p.match(/^\/contacts\/(\d+)\/block$/)) && m === "POST") return setBlocked(env, me, +r[1], (await body(req)).blocked !== false);
   if (p === "/pokes" && m === "POST") return poke(env, me, await body(req));
@@ -74,21 +75,25 @@ async function route(req, env) {
 
 // ---------------------------------------------------------------- helpers
 
-/** "+964 770 123 4567", "00964770…" → "+964770…". Country code is required. */
-function normPhone(s) {
-  let t = String(s || "").replace(/[\s\-().]/g, "");
-  if (t.startsWith("00")) t = "+" + t.slice(2);
-  if (!/^\+[1-9]\d{6,14}$/.test(t)) fail(400, "bad_phone");
+/** "k7p-2qx", "K7P 2QX", or a scanned link ending in the code → "K7P2QX". */
+function normCode(s) {
+  let t = String(s || "").trim().toUpperCase();
+  const m = t.match(/\/F\/([A-Z0-9-]+)\/?$/);
+  if (m) t = m[1];
+  t = t.replace(/[^A-Z0-9]/g, "").replace(/O/g, "0").replace(/[IL]/g, "1");
+  if (t.length !== CODE_LENGTH) fail(400, "bad_code");
   return t;
 }
 
-const pub = (u) => ({ id: u.id, name: u.name, phone: u.phone });
+function newCode() {
+  const bytes = crypto.getRandomValues(new Uint8Array(CODE_LENGTH));
+  return [...bytes].map((b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join("");
+}
+
+const pub = (u) => ({ id: u.id, name: u.name, code: u.code });
 
 function hex(buf) {
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-function unhex(s) {
-  return new Uint8Array(s.match(/../g).map((h) => parseInt(h, 16)));
 }
 function b64url(bytes) {
   let s = "";
@@ -98,39 +103,23 @@ function b64url(bytes) {
 async function sha256(s) {
   return hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
 }
-async function hashPassword(pw, saltHex) {
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits(
-    { name: "PBKDF2", salt: unhex(saltHex), iterations: PBKDF2_ITERATIONS, hash: "SHA-256" }, key, 256);
-  return hex(bits);
-}
-function sameString(a, b) {
-  if (a.length !== b.length) return false;
-  let x = 0;
-  for (let i = 0; i < a.length; i++) x |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return x === 0;
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
 /** Throws 429 if [kind]/[key] happened [max] times in the last [windowMs]; otherwise records one. */
-async function limit(env, kind, key, max, windowMs, record = true) {
+async function limit(env, kind, key, max, windowMs) {
   const since = Date.now() - windowMs;
   const row = await env.DB.prepare("SELECT COUNT(*) AS n FROM attempts WHERE kind = ? AND key = ? AND ts > ?")
     .bind(kind, key, since).first();
   if (row.n >= max) fail(429, "too_many");
-  if (record) await env.DB.prepare("INSERT INTO attempts (kind, key, ts) VALUES (?, ?, ?)").bind(kind, key, Date.now()).run();
+  await env.DB.prepare("INSERT INTO attempts (kind, key, ts) VALUES (?, ?, ?)").bind(kind, key, Date.now()).run();
 }
 
 function cleanName(s) {
   const n = String(s || "").replace(/\s+/g, " ").trim().slice(0, 40);
   if (!n) fail(400, "bad_name");
   return n;
-}
-
-async function newSession(env, user) {
-  const token = b64url(crypto.getRandomValues(new Uint8Array(32)));
-  await env.DB.prepare("INSERT INTO sessions (token_hash, user_id, created_at) VALUES (?, ?, ?)")
-    .bind(await sha256(token), user.id, Date.now()).run();
-  return json({ token, user: pub(user) });
 }
 
 async function auth(req, env) {
@@ -146,40 +135,27 @@ async function auth(req, env) {
 
 // ---------------------------------------------------------------- accounts
 
-async function signup(env, b) {
-  const phone = normPhone(b.phone);
+/** First use: a name in, a friend code and a token out. */
+async function register(req, env, b) {
   const name = cleanName(b.name);
-  const pw = String(b.password || "");
-  if (pw.length < 6 || pw.length > 128) fail(400, "bad_password");
-  await limit(env, "signup", phone, 5, DAY);
-  const exists = await env.DB.prepare("SELECT id FROM users WHERE phone = ?").bind(phone).first();
-  if (exists) fail(409, "phone_taken");
-  const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
-  const hash = await hashPassword(pw, salt);
-  const res = await env.DB.prepare(
-    "INSERT INTO users (phone, name, pw_hash, pw_salt, created_at) VALUES (?, ?, ?, ?, ?)"
-  ).bind(phone, name, hash, salt, Date.now()).run();
-  return newSession(env, { id: res.meta.last_row_id, phone, name });
-}
-
-async function login(env, b) {
-  const phone = normPhone(b.phone);
-  const pw = String(b.password || "");
-  // At most 10 wrong passwords per number per hour.
-  await limit(env, "login", phone, 10, HOUR, false);
-  const u = await env.DB.prepare("SELECT * FROM users WHERE phone = ?").bind(phone).first();
-  const ok = u && sameString(await hashPassword(pw, u.pw_salt), u.pw_hash);
-  if (!ok) {
-    await env.DB.prepare("INSERT INTO attempts (kind, key, ts) VALUES ('login', ?, ?)").bind(phone, Date.now()).run();
-    fail(401, "wrong_login");
+  const ip = req.headers.get("cf-connecting-ip") || "?";
+  await limit(env, "register", ip, 20, DAY);
+  let id = null, code = null;
+  for (let i = 0; i < 8 && id === null; i++) {
+    code = newCode();
+    try {
+      const res = await env.DB.prepare("INSERT INTO users (code, name, created_at) VALUES (?, ?, ?)")
+        .bind(code, name, Date.now()).run();
+      id = res.meta.last_row_id;
+    } catch (e) {
+      if (!String(e).includes("UNIQUE")) throw e; // code taken: try another
+    }
   }
-  return newSession(env, u);
-}
-
-async function logout(req, env) {
-  const token = (req.headers.get("authorization") || "").slice(7);
-  await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(await sha256(token)).run();
-  return json({ ok: true });
+  if (id === null) fail(500, "server_error");
+  const token = b64url(crypto.getRandomValues(new Uint8Array(32)));
+  await env.DB.prepare("INSERT INTO sessions (token_hash, user_id, created_at) VALUES (?, ?, ?)")
+    .bind(await sha256(token), id, Date.now()).run();
+  return json({ token, user: { id, name, code } });
 }
 
 async function updateMe(env, me, b) {
@@ -189,7 +165,7 @@ async function updateMe(env, me, b) {
   }
   if (b.fcm !== undefined) {
     const t = b.fcm ? String(b.fcm).slice(0, 4096) : null;
-    // A phone's token belongs to whoever signed in on it last.
+    // A phone's token belongs to whoever registered on it last.
     if (t) await env.DB.prepare("UPDATE users SET fcm = NULL WHERE fcm = ? AND id != ?").bind(t, me.id).run();
     await env.DB.prepare("UPDATE users SET fcm = ? WHERE id = ?").bind(t, me.id).run();
   }
@@ -206,27 +182,39 @@ async function deleteMe(env, me) {
   return json({ ok: true });
 }
 
-// ---------------------------------------------------------------- people
+// ---------------------------------------------------------------- friends
 
 async function listContacts(env, me) {
   const { results } = await env.DB.prepare(
-    "SELECT u.id, u.name, u.phone, c.blocked FROM contacts c JOIN users u ON u.id = c.contact_id " +
+    "SELECT u.id, u.name, u.code, c.blocked FROM contacts c JOIN users u ON u.id = c.contact_id " +
     "WHERE c.owner_id = ? ORDER BY c.blocked, u.name COLLATE NOCASE"
   ).bind(me.id).all();
   return json({ contacts: results.map((r) => ({ ...pub(r), blocked: !!r.blocked })) });
 }
 
+/**
+ * Adds a friend by code. Adding works both ways, so the friend can poke back
+ * without typing your code.
+ */
 async function addContact(env, me, b) {
-  const phone = normPhone(b.phone);
-  // Looking people up by number is limited so the list of users can't be scraped.
+  const code = normCode(b.code);
+  // Look-ups are limited so codes can't be guessed in bulk.
   await limit(env, "lookup", String(me.id), 60, DAY);
-  const u = await env.DB.prepare("SELECT * FROM users WHERE phone = ?").bind(phone).first();
-  if (!u) fail(404, "not_on_app");
+  const u = await env.DB.prepare("SELECT * FROM users WHERE code = ?").bind(code).first();
+  if (!u) fail(404, "no_such_code");
   if (u.id === me.id) fail(400, "is_you");
-  await env.DB.prepare(
-    "INSERT INTO contacts (owner_id, contact_id, blocked, created_at) VALUES (?, ?, 0, ?) " +
-    "ON CONFLICT (owner_id, contact_id) DO UPDATE SET blocked = 0"
-  ).bind(me.id, u.id, Date.now()).run();
+  const now = Date.now();
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO contacts (owner_id, contact_id, blocked, created_at) VALUES (?, ?, 0, ?) " +
+      "ON CONFLICT (owner_id, contact_id) DO UPDATE SET blocked = 0"
+    ).bind(me.id, u.id, now),
+    // The other side gets you too, unless they blocked you.
+    env.DB.prepare(
+      "INSERT INTO contacts (owner_id, contact_id, blocked, created_at) VALUES (?, ?, 0, ?) " +
+      "ON CONFLICT (owner_id, contact_id) DO NOTHING"
+    ).bind(u.id, me.id, now),
+  ]);
   return json({ contact: { ...pub(u), blocked: false } });
 }
 
@@ -243,6 +231,22 @@ async function setBlocked(env, me, id, blocked) {
     "ON CONFLICT (owner_id, contact_id) DO UPDATE SET blocked = excluded.blocked"
   ).bind(me.id, id, blocked ? 1 : 0, Date.now()).run();
   return json({ ok: true, blocked });
+}
+
+async function friendPage(env, raw) {
+  let code = "";
+  try { code = normCode(raw); } catch { /* shown as unknown */ }
+  const u = code ? await env.DB.prepare("SELECT name, code FROM users WHERE code = ?").bind(code).first() : null;
+  const title = u ? `${escapeHtml(u.name)} · Dhikr Bubble` : "Dhikr Bubble";
+  const pretty = u ? `${u.code.slice(0, 3)}-${u.code.slice(3)}` : "";
+  const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
+<style>body{font-family:system-ui,sans-serif;max-width:28rem;margin:3rem auto;padding:0 1.25rem;line-height:1.5;color:#1c2b27}
+.code{font-size:2.2rem;font-weight:700;letter-spacing:.12em;margin:.5rem 0 1rem}a{color:#2E7D6B}</style></head><body>
+${u ? `<p>Add <b>${escapeHtml(u.name)}</b> in Dhikr Bubble with this code:</p><div class="code">${pretty}</div>
+<p>Open the app → <b>Poke friends</b> → <b>Add friend</b>, and type or scan it.</p>` : `<p>This friend code isn't known.</p>`}
+<p>Don't have the app yet? <a href="${APP_URL}">Download Dhikr Bubble</a>.</p></body></html>`;
+  return new Response(html, { headers: { "content-type": "text/html; charset=utf-8" } });
 }
 
 // ---------------------------------------------------------------- pokes
@@ -274,7 +278,7 @@ async function poke(env, me, b) {
   const id = res.meta.last_row_id;
   const pushed = await push(env, target, {
     type: "poke", id: String(id), text, count: String(count),
-    from_id: String(me.id), from_name: me.name, from_phone: me.phone, at: String(now),
+    from_id: String(me.id), from_name: me.name, from_code: me.code || "", at: String(now),
   });
   return json({ ok: true, id, pushed });
 }
@@ -282,14 +286,14 @@ async function poke(env, me, b) {
 /** Pokes the phone has not shown yet (the push may not have arrived). */
 async function inbox(env, me) {
   const { results } = await env.DB.prepare(
-    "SELECT p.id, p.text, p.count, p.created_at, u.id AS from_id, u.name AS from_name, u.phone AS from_phone " +
+    "SELECT p.id, p.text, p.count, p.created_at, u.id AS from_id, u.name AS from_name, u.code AS from_code " +
     "FROM pokes p JOIN users u ON u.id = p.from_id " +
     "WHERE p.to_id = ? AND p.acked_at IS NULL AND p.created_at > ? ORDER BY p.id LIMIT 20"
   ).bind(me.id, Date.now() - 2 * DAY).all();
   return json({
     pokes: results.map((r) => ({
       id: r.id, text: r.text, count: r.count, at: r.created_at,
-      from: { id: r.from_id, name: r.from_name, phone: r.from_phone },
+      from: { id: r.from_id, name: r.from_name, code: r.from_code },
     })),
   });
 }
@@ -311,7 +315,7 @@ async function done(env, me, id) {
   if (sender) {
     await push(env, sender, {
       type: "done", id: String(id), text: p.text, count: String(p.count),
-      from_id: String(me.id), from_name: me.name, from_phone: me.phone,
+      from_id: String(me.id), from_name: me.name, from_code: me.code || "",
     });
   }
   return json({ ok: true });

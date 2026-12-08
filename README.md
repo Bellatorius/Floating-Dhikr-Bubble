@@ -27,13 +27,14 @@ and tap the bubble from anywhere on your phone to count.
 5. **Random reminders** (menu → Random reminders): the bubble pops up by itself at random
    times with a dhikr to say **once or 3 times**. You choose how often (about every 15 min to
    3 hours), the hours it may appear (e.g. 8:00–22:00), and which adhkar. Tap it to count
-   down. If you ignore it, it goes away after 1½ minutes.
-6. In the app, tap a bubble to see its statistics:
-   - Today, yesterday, this week, last week, this month, this year, all time
-   - Number of sessions, average per session, best session, average per active day
-   - Current and longest streak, active days, best day
-   - Bar charts for the last 7 days, the last 30 days, weeks and months, plus taps by time of day
-   - Every session with its date, length and count. Long-press a session to delete it.
+   down. It stays until you say it. If more reminders come before you do (say every 30 min
+   while the phone sat for 2 hours), they **stack up**: a small number on the bubble shows how
+   many are waiting, and you say each one in turn.
+6. **Poke friends** (the hand button at the top): type your name once and you get a
+   **friend code** like `K7P-2QX` and its QR code. No sign-up or password. A friend types your
+   code or scans the QR, and you can then poke each other with a dhikr. A poke pops up as a pink
+   bubble with a 🫵 on it; hold it to see who sent it. Pokes arrive within seconds, free.
+7. Tap a bubble in the list to edit it, long-press it to delete it.
 
 The app comes with **18 common adhkar** (تسبيح، تحميد، تكبير، استغفار، الصلاة على النبي ﷺ،
 أذكار الصباح والمساء…), each with its usual count, and three ready routines: تسبيح بعد الصلاة,

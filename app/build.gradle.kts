@@ -66,4 +66,7 @@ dependencies {
     // google-services.json and no Google Services Gradle plugin.
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
     implementation("com.google.firebase:firebase-messaging")
+    // Friend codes as QR: drawing them, and scanning with Google's scanner (no camera permission).
+    implementation("com.google.zxing:core:3.5.3")
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
 }

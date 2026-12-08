@@ -3,15 +3,16 @@
 
 CREATE TABLE IF NOT EXISTS users (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
-  phone      TEXT NOT NULL UNIQUE,      -- normalised, e.g. +9647701234567
+  code       TEXT UNIQUE,               -- friend code, e.g. K7P2QX
   name       TEXT NOT NULL,
-  pw_hash    TEXT NOT NULL,             -- PBKDF2-SHA256, hex
-  pw_salt    TEXT NOT NULL,             -- hex
   fcm        TEXT,                      -- Firebase Cloud Messaging token of the phone
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  phone      TEXT,                      -- unused (phone + password sign-in, before friend codes)
+  pw_hash    TEXT,
+  pw_salt    TEXT
 );
 
--- Sign-in tokens. Only a SHA-256 of the token is stored.
+-- Tokens the phones keep. Only a SHA-256 of the token is stored.
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash TEXT PRIMARY KEY,
   user_id    INTEGER NOT NULL,

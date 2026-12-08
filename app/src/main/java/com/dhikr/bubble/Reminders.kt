@@ -8,6 +8,7 @@ import android.content.Intent
 import android.os.Build
 import android.provider.Settings
 import com.dhikr.bubble.data.Db
+import com.dhikr.bubble.data.Step
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -66,20 +67,29 @@ object Reminders {
         return t.toInstant().toEpochMilli()
     }
 
-    /** Shows a reminder bubble now, unless a session is already running. Returns false if not. */
+    /**
+     * Shows a reminder bubble now. If a reminder bubble is still waiting (the phone wasn't used),
+     * this one is stacked on it, so after 2 hours away with a 30-minute reminder there are 4 to
+     * say. If another session is running, it waits until that ends. Returns false if it can't.
+     */
     fun fire(ctx: Context): Boolean {
         val db = Db.get(ctx)
-        if (BubbleState.running || db.activeSession() != null) return false
         if (!Settings.canDrawOverlays(ctx)) return false
         val chosen = Prefs.remindDhikrs(ctx)
         val all = db.summaries(0).map { it.dhikr }
         val pool = all.filter { chosen.isEmpty() || it.id in chosen }.ifEmpty { all }
         val d = pool.randomOrNull() ?: return false
+        val step = Step(d.id, Prefs.remindTimes(ctx).coerceAtLeast(1))
         return try {
-            BubbleService.startReminder(ctx, d.id, Prefs.remindTimes(ctx))
+            when {
+                BubbleState.running && BubbleState.reminder -> BubbleService.stack(ctx, step)
+                BubbleState.running || db.activeSession() != null -> Prefs.addPendingReminder(ctx, step)
+                else -> BubbleService.startReminder(ctx, listOf(step))
+            }
             true
         } catch (e: Exception) {
-            // Android refused to start the bubble from the background.
+            // Android refused to start the bubble from the background: keep it for later.
+            Prefs.addPendingReminder(ctx, step)
             false
         }
     }
