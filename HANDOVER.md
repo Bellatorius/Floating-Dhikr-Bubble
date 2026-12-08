@@ -64,7 +64,7 @@ gh run view <run-id> --log-failed
 ```
 
 Versions: AGP 8.7.3, Kotlin 2.0.21, compileSdk/targetSdk 35, minSdk 26 (Android 8.0).
-Dependencies: androidx core-ktx, appcompat, material, firebase-messaging, zxing core, play-services-code-scanner. Lint does not fail the build.
+Dependencies: androidx core-ktx, appcompat, material, firebase-messaging, zxing core, CameraX (camera2, lifecycle, view). Lint does not fail the build.
 
 ## Code map
 
@@ -84,7 +84,8 @@ Dependencies: androidx core-ktx, appcompat, material, firebase-messaging, zxing 
 | `poke/Api.kt` | HTTP client for the poke server (`BuildConfig.POKE_SERVER`), `Account` (token + own name/code on the phone), `Person` (with `prettyCode`), `Poke`, `Api.parseCode`. |
 | `poke/Pokes.kt` | Receiving pokes (dedup by id, history, inbox sync on app open), Firebase set up at run time from the server's `/config` (no google-services.json), `DhikrMessagingService`. |
 | `poke/PokeService.kt` | Second foreground service: the poke bubble (🫵 badge, pink). Sits under the main bubble if one runs. Tap counts down, hold shows the sender, drag to ✕ dismisses. Queue saved in prefs. Finished pokes are saved as a normal session. |
-| `poke/PokeActivity.kt` | First open asks for a name and registers. Shows your friend code and its QR (zxing), share/copy, rename. Add a friend by typing a code or scanning the QR (Google code scanner, no camera permission). People list (poke, block, remove), received pokes, delete code. |
+| `poke/PokeActivity.kt` | First open asks for a name and registers. Shows your friend code and its QR (zxing), share/copy, rename. Add a friend by typing a code or with **Scan QR**. Also opened by friend links (`/f/CODE`, an Android App Link verified by the server's `/.well-known/assetlinks.json`), then offers to add that friend. People list (poke, block, remove), received pokes, delete code. |
+| `poke/ScanActivity.kt` | The app's own QR scanner: CameraX preview + zxing on the Y plane (also reads light-on-dark codes). Asks for the camera only when used. Replaced Google's code scanner, which needs a Play-services download and failed on the emulator. |
 | `DhikrApp.kt` | Application class: stores uncaught crashes (shown on next launch), app language helpers. |
 
 Resources: `res/values/strings.xml` (English) and `res/values-ar/strings.xml` (Arabic) must

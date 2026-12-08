@@ -85,7 +85,8 @@ All requests and responses are JSON. Send `Authorization: Bearer <token>` (from 
 |---|---|---|---|
 | GET | `/config` | | Public Firebase values, or `{push:false}` |
 | POST | `/register` | `name` | Returns `{token, user:{id,name,code}}`; 20 a day per IP |
-| GET | `/f/:code` | | Small web page with the name, the code and the app download link (the QR points here) |
+| GET | `/f/:code` | | Small web page with the name, the code, an "Open in the app" button and the download link (the QR points here) |
+| GET | `/.well-known/assetlinks.json` | | Lets Android open `/f/` links straight in the app (fingerprint of `app/signing.p12`) |
 | GET / POST / DELETE | `/me` | `name?`, `fcm?` | DELETE removes the account and its data |
 | GET | `/contacts` | | People you added; `blocked` marks the ones you block |
 | POST | `/contacts` | `code` | Accepts `K7P-2QX`, lower case or a `/f/CODE` link. Adds both ways. 404 `no_such_code`, 400 `bad_code` / `is_you`; 60 look-ups a day |

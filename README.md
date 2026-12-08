@@ -31,8 +31,9 @@ and tap the bubble from anywhere on your phone to count.
    while the phone sat for 2 hours), they **stack up**: a small number on the bubble shows how
    many are waiting, and you say each one in turn.
 6. **Poke friends** (the hand button at the top): type your name once and you get a
-   **friend code** like `K7P-2QX` and its QR code. No sign-up or password. A friend types your
-   code or scans the QR, and you can then poke each other with a dhikr. A poke pops up as a pink
+   **friend code** like `K7P-2QX` and its QR code. No sign-up or password. A friend taps
+   **Scan QR** in the app and points the camera at your QR (or types your code), and you can then
+   poke each other with a dhikr. Scanning your QR with the phone's own camera opens the app too. A poke pops up as a pink
    bubble with a 🫵 on it; hold it to see who sent it. Pokes arrive within seconds, free.
 7. Tap a bubble in the list to edit it, long-press it to delete it.
 
