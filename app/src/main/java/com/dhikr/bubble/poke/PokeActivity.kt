@@ -22,6 +22,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -40,9 +41,6 @@ import com.google.android.material.floatingactionbutton.ExtendedFloatingActionBu
 import com.google.android.material.textfield.MaterialAutoCompleteTextView
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
@@ -61,6 +59,8 @@ class PokeActivity : BaseActivity() {
     private lateinit var progress: View
     private var contacts: List<Person> = emptyList()
     private var askingName = false
+    /** A friend code from a scanned QR / opened link, offered once the user has a code. */
+    private var linkCode: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -76,6 +76,43 @@ class PokeActivity : BaseActivity() {
         notice = findViewById(R.id.notice)
         progress = findViewById(R.id.progress)
         findViewById<ExtendedFloatingActionButton>(R.id.addFab).setOnClickListener { addFriendDialog() }
+        findViewById<ExtendedFloatingActionButton>(R.id.scanFab).setOnClickListener {
+            if (!Api.configured) return@setOnClickListener
+            if (!Account.registered(this)) nameDialog(rename = false) else scanFriend()
+        }
+        if (savedInstanceState == null) takeLink(intent)
+        else linkCode = savedInstanceState.getString("linkCode")
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        takeLink(intent)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("linkCode", linkCode)
+    }
+
+    /** A friend's QR scanned with the phone camera, or their shared link, opens this screen. */
+    private fun takeLink(intent: Intent?) {
+        val data = intent?.data ?: return
+        linkCode = Api.parseCode(data.toString()).ifEmpty { null }
+    }
+
+    private fun offerLinkedFriend() {
+        val code = linkCode ?: return
+        linkCode = null
+        val me = Account.me(this)
+        if (me != null && me.code == code) return
+        if (contacts.any { it.code == code }) return
+        val pretty = Person.pretty(code)
+        MaterialAlertDialogBuilder(this)
+            .setTitle(getString(R.string.add_from_link, pretty))
+            .setMessage(getString(R.string.add_from_link_text, pretty))
+            .setPositiveButton(R.string.add) { _, _ -> addFriend(code) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
         findViewById<MaterialButton>(R.id.shareCode).setOnClickListener { shareCode() }
         findViewById<MaterialButton>(R.id.copyCode).setOnClickListener { copyCode() }
         findViewById<TextView>(R.id.myName).setOnClickListener { nameDialog(rename = true) }
@@ -248,7 +285,7 @@ class PokeActivity : BaseActivity() {
     // ---------------- friends ----------------
 
     private fun load() {
-        background({ Api.contacts(this) }) { contacts = it; renderPeople() }
+        background({ Api.contacts(this) }) { contacts = it; renderPeople(); offerLinkedFriend() }
     }
 
     private fun colorFor(id: Long) = PALETTE[(id % PALETTE.size).toInt()]
@@ -348,12 +385,16 @@ class PokeActivity : BaseActivity() {
         input.requestFocus()
     }
 
-    /** Google's code scanner: no camera permission needed, the scanning screen is Google's. */
+    private val scanLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val text = r.data?.getStringExtra(ScanActivity.EXTRA_TEXT) ?: return@registerForActivityResult
+        val code = Api.parseCode(text)
+        if (code.length != 6) Toast.makeText(this, R.string.err_bad_code, Toast.LENGTH_LONG).show()
+        else addFriend(code)
+    }
+
+    /** The app's own camera scanner; works offline, nothing to download. */
     private fun scanFriend() {
-        val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
-        GmsBarcodeScanning.getClient(this, options).startScan()
-            .addOnSuccessListener { code -> code.rawValue?.let { addFriend(it) } }
-            .addOnFailureListener { Toast.makeText(this, R.string.scan_failed, Toast.LENGTH_LONG).show() }
+        scanLauncher.launch(Intent(this, ScanActivity::class.java))
     }
 
     private fun addFriend(raw: String) {

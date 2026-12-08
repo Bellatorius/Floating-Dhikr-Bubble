@@ -210,4 +210,9 @@
     <string name="change_name">Change name</string>
     <string name="err_no_such_code">No one has this code. Check it and try again.</string>
     <string name="err_bad_code">That doesn’t look like a friend code (6 letters and numbers).</string>
+    <string name="scan_qr_short">Scan QR</string>
+    <string name="add_from_link">Add %1$s as a friend?</string>
+    <string name="add_from_link_text">Friend code %1$s. You’ll be able to poke each other.</string>
+    <string name="scan_hint">Point the camera at your friend’s QR code</string>
+    <string name="camera_needed">The camera is needed to scan a QR code. You can type the code instead.</string>
 </resources>

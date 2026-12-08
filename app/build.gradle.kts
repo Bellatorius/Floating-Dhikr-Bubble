@@ -18,6 +18,10 @@ android {
         // Address of the poke server (server/). Empty = accounts and pokes are turned off.
         val pokeServer = (System.getenv("POKE_SERVER") ?: project.findProperty("pokeServer") as String? ?: "").trim()
         buildConfigField("String", "POKE_SERVER", "\"$pokeServer\"")
+        // Friend QR codes hold ${pokeServer}/f/CODE; scanning one with the phone camera opens the app.
+        val link = Regex("^(https?)://([^/:]+)").find(pokeServer)?.groupValues
+        manifestPlaceholders["pokeScheme"] = link?.get(1) ?: "https"
+        manifestPlaceholders["pokeHost"] = link?.get(2) ?: "poke.invalid"
     }
 
     signingConfigs {
@@ -66,7 +70,9 @@ dependencies {
     // google-services.json and no Google Services Gradle plugin.
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
     implementation("com.google.firebase:firebase-messaging")
-    // Friend codes as QR: drawing them, and scanning with Google's scanner (no camera permission).
+    // Friend codes as QR: zxing draws them and reads them from the in-app camera scanner.
     implementation("com.google.zxing:core:3.5.3")
-    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+    implementation("androidx.camera:camera-camera2:1.4.1")
+    implementation("androidx.camera:camera-lifecycle:1.4.1")
+    implementation("androidx.camera:camera-view:1.4.1")
 }

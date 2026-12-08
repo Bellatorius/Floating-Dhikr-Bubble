@@ -17,6 +17,10 @@ const DAY = 86_400_000;
 const CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"; // no 0/O, 1/I/L
 const CODE_LENGTH = 6;
 const APP_URL = "https://github.com/Bellatorius/Floating-Dhikr-Bubble/releases/latest";
+const APP_PACKAGE = "com.dhikr.bubble";
+// SHA-256 of the app's public signing certificate (app/signing.p12, not a secret). Lets Android
+// open /f/CODE links (a phone camera scanning a friend QR) straight in the app.
+const APP_CERT = "13:0B:1C:B8:E5:51:64:38:B7:2D:CE:BB:3C:E8:B3:E7:51:92:2C:D9:37:4D:5F:33:27:D2:D2:16:19:ED:86:81";
 
 export default {
   async fetch(req, env) {
@@ -54,9 +58,13 @@ async function route(req, env) {
 
   if (p === "/" && m === "GET") return json({ ok: true, name: "dhikr-poke" });
   if (p === "/config" && m === "GET") return json(firebaseConfig(env));
+  if (p === "/.well-known/assetlinks.json" && m === "GET") return json([{
+    relation: ["delegate_permission/common.handle_all_urls"],
+    target: { namespace: "android_app", package_name: APP_PACKAGE, sha256_cert_fingerprints: [APP_CERT] },
+  }]);
   if (p === "/register" && m === "POST") return register(req, env, await body(req));
   // What a phone camera opens when it scans a friend code that isn't scanned in the app.
-  if ((r = p.match(/^\/f\/([A-Za-z0-9-]+)$/)) && m === "GET") return friendPage(env, r[1]);
+  if ((r = p.match(/^\/f\/([A-Za-z0-9-]+)$/)) && m === "GET") return friendPage(env, r[1], url);
 
   const me = await auth(req, env);
   if (p === "/me" && m === "GET") return json({ user: pub(me) });
@@ -233,7 +241,7 @@ async function setBlocked(env, me, id, blocked) {
   return json({ ok: true, blocked });
 }
 
-async function friendPage(env, raw) {
+async function friendPage(env, raw, url) {
   let code = "";
   try { code = normCode(raw); } catch { /* shown as unknown */ }
   const u = code ? await env.DB.prepare("SELECT name, code FROM users WHERE code = ?").bind(code).first() : null;
@@ -242,9 +250,11 @@ async function friendPage(env, raw) {
   const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
 <style>body{font-family:system-ui,sans-serif;max-width:28rem;margin:3rem auto;padding:0 1.25rem;line-height:1.5;color:#1c2b27}
-.code{font-size:2.2rem;font-weight:700;letter-spacing:.12em;margin:.5rem 0 1rem}a{color:#2E7D6B}</style></head><body>
+.code{font-size:2.2rem;font-weight:700;letter-spacing:.12em;margin:.5rem 0 1rem}a{color:#2E7D6B}
+.btn{display:inline-block;background:#2E7D6B;color:#fff;text-decoration:none;padding:.7rem 1.3rem;border-radius:2rem;font-weight:600;margin:.25rem 0 1rem}</style></head><body>
 ${u ? `<p>Add <b>${escapeHtml(u.name)}</b> in Dhikr Bubble with this code:</p><div class="code">${pretty}</div>
-<p>Open the app → <b>Poke friends</b> → <b>Add friend</b>, and type or scan it.</p>` : `<p>This friend code isn't known.</p>`}
+<a class="btn" href="intent://${url.host}/f/${u.code}#Intent;scheme=https;package=${APP_PACKAGE};S.browser_fallback_url=${encodeURIComponent(APP_URL)};end">Open in the app</a>
+<p>Or open the app → <b>Poke friends</b> → <b>Scan QR</b> / <b>Add friend</b>.</p>` : `<p>This friend code isn't known.</p>`}
 <p>Don't have the app yet? <a href="${APP_URL}">Download Dhikr Bubble</a>.</p></body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8" } });
 }

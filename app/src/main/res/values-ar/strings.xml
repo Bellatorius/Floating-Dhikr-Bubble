@@ -222,4 +222,9 @@
     <string name="change_name">تغيير الاسم</string>
     <string name="err_no_such_code">لا يوجد أحد بهذا الرمز. تأكد منه وحاول مجددًا.</string>
     <string name="err_bad_code">هذا لا يبدو رمز صداقة (6 حروف وأرقام).</string>
+    <string name="scan_qr_short">مسح QR</string>
+    <string name="add_from_link">إضافة %1$s صديقًا؟</string>
+    <string name="add_from_link_text">رمز الصداقة %1$s. ستتمكنان من تنبيه بعضكما.</string>
+    <string name="scan_hint">وجّه الكاميرا نحو رمز QR الخاص بصديقك</string>
+    <string name="camera_needed">الكاميرا مطلوبة لمسح رمز QR. يمكنك كتابة الرمز بدلاً من ذلك.</string>
 </resources>
