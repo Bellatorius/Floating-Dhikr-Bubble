@@ -80,6 +80,9 @@ class PokeActivity : BaseActivity() {
             if (!Api.configured) return@setOnClickListener
             if (!Account.registered(this)) nameDialog(rename = false) else scanFriend()
         }
+        findViewById<MaterialButton>(R.id.shareCode).setOnClickListener { shareCode() }
+        findViewById<MaterialButton>(R.id.copyCode).setOnClickListener { copyCode() }
+        findViewById<TextView>(R.id.myName).setOnClickListener { nameDialog(rename = true) }
         if (savedInstanceState == null) takeLink(intent)
         else linkCode = savedInstanceState.getString("linkCode")
     }
@@ -113,9 +116,6 @@ class PokeActivity : BaseActivity() {
             .setPositiveButton(R.string.add) { _, _ -> addFriend(code) }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
-        findViewById<MaterialButton>(R.id.shareCode).setOnClickListener { shareCode() }
-        findViewById<MaterialButton>(R.id.copyCode).setOnClickListener { copyCode() }
-        findViewById<TextView>(R.id.myName).setOnClickListener { nameDialog(rename = true) }
     }
 
     override fun onResume() {
