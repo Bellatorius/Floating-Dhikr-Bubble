@@ -3,13 +3,31 @@
 An Android counter that floats over your other apps. You pick a bubble, start a session,
 and tap the bubble from anywhere on your phone to count.
 
+<p align="center">
+  <img src="docs/screenshots/main.png" width="230" alt="Main screen">
+  <img src="docs/screenshots/bubble.png" width="230" alt="The bubble floating over the home screen">
+  <img src="docs/screenshots/arabic-dark.png" width="230" alt="Arabic, dark mode">
+</p>
+
+## Screenshots
+
+| | |
+|---|---|
+| <img src="docs/screenshots/main.png" width="260"> | **Main screen.** The green header shows the day and the Hijri date. Below it: the **Poke friends** card, your **routines** as cards you swipe sideways, and your **bubbles**. Tap ▶ to start one, or the gold **New bubble** button to add your own. |
+| <img src="docs/screenshots/bubble.png" width="260"> | **The bubble.** Once started it floats over every app. Tap it to count, hold it to see the count, drag it to move it, drop it on ✕ to stop. The ring fills up as you go. |
+| <img src="docs/screenshots/session.png" width="260"> | **A running session.** Back in the app, the top card shows what you're counting: the gold ring with how many are left, "23 left · 1 of 4" for a routine, a bar for the whole routine, and **Stop**. |
+| <img src="docs/screenshots/poke-friends.png" width="260"> | **Poke friends.** Your friend code and its QR code. Friends scan it with **Scan QR** (or type the code) and appear under **People**. Tap **Poke** to send them a dhikr to say. |
+| <img src="docs/screenshots/poke-bubble.png" width="260"> | **A poke arrives** as a pink bubble with a 🫵 on it, over whatever app is open. Hold it to see who sent it, tap it to count it down. |
+| <img src="docs/screenshots/reminders.png" width="260"> | **Random reminders** (menu → Random reminders). The bubble pops up by itself with a dhikr to say once or 3 times, as often as you choose, only between the hours you set. |
+| <img src="docs/screenshots/arabic-dark.png" width="260"> | **Arabic and dark mode.** The whole app is in English and Arabic (right to left), and follows the phone's dark mode. |
+
 ## How it works
 
 1. Open the app and tap **New bubble**. Give it a name (type your own, e.g. "yes", or pick
    a quick dhikr like سبحان الله), a colour, and an optional target per round (e.g. 33).
    Choose what the bubble shows: the **name**, the live **count**, **nothing**, or an
    Islamic **symbol** (۞, ☪, 📿, 🕌, ✦). Long names wrap onto several lines to fill the bubble.
-2. Tap **Start** on that bubble and choose **Count down** from a number (e.g. 33) or
+2. Tap the round **▶** button on that bubble and choose **Count down** from a number (e.g. 33) or
    **Count up**. When counting down, each tap takes one off. The bubble keeps showing its name
    or symbol until the last 6, then shows the number left. You can change the 6 in the menu. The first time, Android asks for **Display over other apps**.
    Turn it on and come back.

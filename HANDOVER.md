@@ -16,7 +16,7 @@ The UI is in English and Arabic (RTL).
 
 ## The development environment
 
-- Windows 11, project folder `H:\Claude Projects\Bubble counter`.
+- Windows 11, project folder `Bubble counter` on the owner's H: drive.
 - At first there was **no JDK or Android SDK** on this machine, and every build ran in GitHub
   Actions. `tools/setup-emulator.ps1` installs a private JDK 17, Android SDK, Gradle 8.11.1 and
   an emulator named `DhikrTest` under `%LOCALAPPDATA%\Android`. If `%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`
@@ -31,9 +31,8 @@ The UI is in English and Arabic (RTL).
 
 ## Rules from the owner
 
-- **No AI attribution.** Do not add `Co-Authored-By: Claude …` trailers or
-  "Generated with Claude Code" lines to commits or PRs. The history was rewritten once to
-  remove them. Commits should show only the owner.
+- **No AI attribution.** Do not add co-author trailers or "generated with" lines naming an
+  AI tool to commits, PRs or files. Commits and contributors show only the owner.
 - Keep the repo public.
 - Do not offer the word "الله" (or the ligature ﷲ, which phones draw as the word) as a
   bubble *symbol*. Dhikr *names* that contain it, like سبحان الله, are fine.
@@ -94,6 +93,9 @@ have the same keys. The in-app language uses AppCompat per-app locales; the serv
 it to itself on Android 12 and older (`withAppLocale()`).
 
 ## Design ("Calm emerald")
+
+Screenshots of every screen are in `docs/screenshots/` and shown in the README.
+
 
 Chosen by the owner from three mockups. Emerald header with a faint eight-pointed-star
 pattern (`PatternView` in `Decor.kt`) that reaches under the status bar; cards overlap its
