@@ -1,6 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="brand">#2E7D6B</color>
-    <color name="brand_dark">#1B4F44</color>
+    <color name="brand">#0F4D3F</color>
+    <color name="brand_dark">#0B3A30</color>
     <color name="icon_bg">#123F37</color>
+
+    <!-- Calm emerald design: emerald, soft gold, warm cream. Dark values in values-night. -->
+    <color name="cream">#FBF7EE</color>
+    <color name="header_bg">#0F4D3F</color>
+    <color name="on_header">#F4E7C5</color>
+    <color name="on_header_muted">#C7D6CB</color>
+    <color name="emerald">#0F4D3F</color>
+    <color name="on_emerald">#FFFFFF</color>
+    <color name="gold">#C9A24A</color>
+    <color name="on_gold">#2B2208</color>
+    <color name="gold_track">#F0E7D2</color>
+    <color name="card_bg">#FFFFFF</color>
+    <color name="card_stroke">#EADFC4</color>
+    <color name="text_main">#1C2B27</color>
+    <color name="text_muted">#7D7052</color>
+    <color name="emerald_tint">#E3EFE8</color>
+    <color name="on_emerald_tint">#0F4D3F</color>
+    <color name="gold_tint">#F4E9CF</color>
+    <color name="on_gold_tint">#6B5420</color>
 </resources>

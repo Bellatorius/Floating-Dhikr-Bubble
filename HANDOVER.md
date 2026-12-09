@@ -86,11 +86,24 @@ Dependencies: androidx core-ktx, appcompat, material, firebase-messaging, zxing 
 | `poke/PokeService.kt` | Second foreground service: the poke bubble (🫵 badge, pink). Sits under the main bubble if one runs. Tap counts down, hold shows the sender, drag to ✕ dismisses. Queue saved in prefs. Finished pokes are saved as a normal session. |
 | `poke/PokeActivity.kt` | First open asks for a name and registers. Shows your friend code and its QR (zxing), share/copy, rename. Add a friend by typing a code or with **Scan QR**. Also opened by friend links (`/f/CODE`, an Android App Link verified by the server's `/.well-known/assetlinks.json`), then offers to add that friend. People list (poke, block, remove), received pokes, delete code. |
 | `poke/ScanActivity.kt` | The app's own QR scanner: CameraX preview + zxing on the Y plane (also reads light-on-dark codes). Asks for the camera only when used. Replaced Google's code scanner, which needs a Play-services download and failed on the emulator. |
+| `Decor.kt` | `PatternView` (header star pattern) and `RingView` (gold progress ring with the count). |
 | `DhikrApp.kt` | Application class: stores uncaught crashes (shown on next launch), app language helpers. |
 
 Resources: `res/values/strings.xml` (English) and `res/values-ar/strings.xml` (Arabic) must
 have the same keys. The in-app language uses AppCompat per-app locales; the service applies
 it to itself on Android 12 and older (`withAppLocale()`).
+
+## Design ("Calm emerald")
+
+Chosen by the owner from three mockups. Emerald header with a faint eight-pointed-star
+pattern (`PatternView` in `Decor.kt`) that reaches under the status bar; cards overlap its
+bottom edge. Soft gold accent (FAB, progress ring `RingView`, chips), warm cream background.
+All colours are in `values/colors.xml` with dark versions in `values-night/colors.xml`; one
+theme (`values/themes.xml`) covers both. Main screen: Hijri (Umm al-Qura) date in the header,
+the running session as a card with a gold ring and routine progress, a **Poke friends card**
+(replaces the toolbar hand), routines as a sideways row of alternating emerald/gold cards,
+bubbles as white cards with a round play button. `fitScreen(root, content, header)` gives the
+header the status-bar inset and keeps the status bar icons light on it.
 
 ## How counting works
 

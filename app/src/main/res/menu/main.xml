@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
-    <item android:id="@+id/pokes" android:icon="@drawable/ic_poke" android:title="@string/pokes" app:showAsAction="ifRoom" />
     <item android:id="@+id/reminders" android:title="@string/reminders" app:showAsAction="never" />
     <item android:id="@+id/vibrate" android:checkable="true" android:title="@string/vibrate" app:showAsAction="never" />
     <item android:id="@+id/vibration_strength" android:title="@string/vibration_strength" app:showAsAction="never" />

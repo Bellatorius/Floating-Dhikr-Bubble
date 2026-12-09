@@ -69,7 +69,7 @@ class PokeActivity : BaseActivity() {
         setSupportActionBar(toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         toolbar.setNavigationOnClickListener { finish() }
-        fitScreen(findViewById(R.id.root), findViewById(R.id.content))
+        fitScreen(findViewById(R.id.root), findViewById(R.id.content), findViewById(R.id.header))
 
         peopleList = findViewById(R.id.people)
         receivedList = findViewById(R.id.received)

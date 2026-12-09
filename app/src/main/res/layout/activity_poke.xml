@@ -3,185 +3,210 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/root"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
-
-    <com.google.android.material.appbar.AppBarLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content">
-
-        <com.google.android.material.appbar.MaterialToolbar
-            android:id="@+id/toolbar"
-            android:layout_width="match_parent"
-            android:layout_height="?attr/actionBarSize"
-            app:title="@string/pokes" />
-    </com.google.android.material.appbar.AppBarLayout>
+    android:layout_height="match_parent"
+    android:background="@color/cream">
 
     <androidx.core.widget.NestedScrollView
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        app:layout_behavior="@string/appbar_scrolling_view_behavior">
+        android:layout_height="match_parent">
 
         <LinearLayout
-            android:id="@+id/content"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:paddingStart="16dp"
-            android:paddingTop="8dp"
-            android:paddingEnd="16dp"
-            android:paddingBottom="168dp">
+            android:orientation="vertical">
 
-            <com.google.android.material.card.MaterialCardView
-                android:id="@+id/myCard"
-                style="@style/Widget.Material3.CardView.Filled"
+            <FrameLayout
+                android:id="@+id/header"
+                style="@style/Header"
+                android:paddingBottom="44dp">
+
+                <com.dhikr.bubble.PatternView
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent" />
+
+                <com.google.android.material.appbar.MaterialToolbar
+                    android:id="@+id/toolbar"
+                    android:theme="@style/ThemeOverlay.Dhikr.Header"
+                    app:popupTheme="@style/Theme.DhikrBubble"
+                    android:layout_width="match_parent"
+                    android:layout_height="?attr/actionBarSize"
+                    app:title="@string/pokes"
+                    app:titleTextAppearance="?attr/textAppearanceTitleLarge" />
+            </FrameLayout>
+
+            <LinearLayout
+                android:id="@+id/content"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="8dp"
-                android:visibility="gone">
+                android:layout_marginTop="-32dp"
+                android:orientation="vertical"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:paddingBottom="168dp">
 
-                <LinearLayout
+                <!-- Your friend code, like a pass: code, QR, name. -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/myCard"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:gravity="center_horizontal"
-                    android:orientation="vertical"
-                    android:padding="16dp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/your_code"
-                        android:textAppearance="?attr/textAppearanceLabelLarge" />
-
-                    <TextView
-                        android:id="@+id/myCode"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:fontFamily="monospace"
-                        android:letterSpacing="0.12"
-                        android:textDirection="ltr"
-                        android:textIsSelectable="true"
-                        android:textSize="34sp"
-                        android:textStyle="bold" />
-
-                    <ImageView
-                        android:id="@+id/myQr"
-                        android:layout_width="180dp"
-                        android:layout_height="180dp"
-                        android:layout_marginTop="8dp"
-                        android:background="#FFFFFF"
-                        android:contentDescription="@string/qr_description"
-                        android:padding="8dp" />
-
-                    <TextView
-                        android:id="@+id/myName"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:alpha="0.8"
-                        android:background="?attr/selectableItemBackground"
-                        android:padding="4dp"
-                        android:textAppearance="?attr/textAppearanceBodyMedium" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:alpha="0.7"
-                        android:gravity="center"
-                        android:text="@string/your_code_hint"
-                        android:textAppearance="?attr/textAppearanceBodySmall" />
+                    android:layout_marginBottom="8dp"
+                    android:visibility="gone"
+                    app:cardElevation="3dp">
 
                     <LinearLayout
-                        android:layout_width="wrap_content"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:orientation="horizontal">
+                        android:gravity="center_horizontal"
+                        android:orientation="vertical"
+                        android:padding="18dp">
 
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/shareCode"
-                            style="@style/Widget.Material3.Button.TonalButton"
+                        <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginEnd="8dp"
-                            android:text="@string/share_code" />
+                            android:text="@string/your_code"
+                            android:textAppearance="?attr/textAppearanceLabelLarge"
+                            android:textColor="@color/text_muted" />
 
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/copyCode"
-                            style="@style/Widget.Material3.Button.OutlinedButton"
+                        <TextView
+                            android:id="@+id/myCode"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="@string/copy" />
+                            android:layout_marginTop="2dp"
+                            android:fontFamily="monospace"
+                            android:letterSpacing="0.12"
+                            android:textColor="@color/emerald"
+                            android:textDirection="ltr"
+                            android:textIsSelectable="true"
+                            android:textSize="34sp"
+                            android:textStyle="bold" />
+
+                        <FrameLayout
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:background="@drawable/bg_qr">
+
+                            <ImageView
+                                android:id="@+id/myQr"
+                                android:layout_width="184dp"
+                                android:layout_height="184dp"
+                                android:layout_margin="10dp"
+                                android:contentDescription="@string/qr_description" />
+                        </FrameLayout>
+
+                        <TextView
+                            android:id="@+id/myName"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:background="@drawable/bg_chip_gold"
+                            android:paddingStart="14dp"
+                            android:paddingTop="6dp"
+                            android:paddingEnd="14dp"
+                            android:paddingBottom="6dp"
+                            android:textAppearance="?attr/textAppearanceLabelLarge"
+                            android:textColor="@color/on_gold_tint" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:gravity="center"
+                            android:text="@string/your_code_hint"
+                            android:textAppearance="?attr/textAppearanceBodySmall"
+                            android:textColor="@color/text_muted" />
+
+                        <LinearLayout
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:orientation="horizontal">
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/shareCode"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="8dp"
+                                android:text="@string/share_code"
+                                app:backgroundTint="@color/emerald" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/copyCode"
+                                style="@style/Widget.Material3.Button.OutlinedButton"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/copy"
+                                android:textColor="@color/emerald"
+                                app:strokeColor="@color/emerald" />
+                        </LinearLayout>
                     </LinearLayout>
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
+                </com.google.android.material.card.MaterialCardView>
 
-            <TextView
-                android:id="@+id/notice"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:layout_marginBottom="8dp"
-                android:textColor="?attr/colorError"
-                android:visibility="gone" />
+                <TextView
+                    android:id="@+id/notice"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:layout_marginBottom="8dp"
+                    android:background="@drawable/bg_notice"
+                    android:padding="12dp"
+                    android:textColor="@color/on_gold_tint"
+                    android:visibility="gone" />
 
-            <com.google.android.material.progressindicator.LinearProgressIndicator
-                android:id="@+id/progress"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:indeterminate="true"
-                android:visibility="gone" />
+                <com.google.android.material.progressindicator.LinearProgressIndicator
+                    android:id="@+id/progress"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:indeterminate="true"
+                    android:visibility="gone"
+                    app:indicatorColor="@color/gold"
+                    app:trackColor="@color/gold_track" />
 
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:layout_marginBottom="8dp"
-                android:text="@string/people"
-                android:textAppearance="?attr/textAppearanceTitleSmall" />
+                <TextView
+                    style="@style/SectionTitle"
+                    android:text="@string/people" />
 
-            <TextView
-                android:id="@+id/peopleEmpty"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="8dp"
-                android:alpha="0.75"
-                android:text="@string/people_empty"
-                android:visibility="gone" />
+                <TextView
+                    android:id="@+id/peopleEmpty"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="8dp"
+                    android:text="@string/people_empty"
+                    android:textColor="@color/text_muted"
+                    android:visibility="gone" />
 
-            <LinearLayout
-                android:id="@+id/people"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical" />
+                <LinearLayout
+                    android:id="@+id/people"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
 
-            <TextView
-                android:id="@+id/receivedTitle"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="20dp"
-                android:layout_marginBottom="8dp"
-                android:text="@string/received"
-                android:textAppearance="?attr/textAppearanceTitleSmall" />
+                <TextView
+                    android:id="@+id/receivedTitle"
+                    style="@style/SectionTitle"
+                    android:text="@string/received" />
 
-            <LinearLayout
-                android:id="@+id/received"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical" />
+                <LinearLayout
+                    android:id="@+id/received"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+            </LinearLayout>
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 
     <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
         android:id="@+id/scanFab"
-        style="?attr/extendedFloatingActionButtonSecondaryStyle"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|end"
         android:layout_marginEnd="16dp"
         android:layout_marginBottom="88dp"
         android:text="@string/scan_qr_short"
-        app:icon="@drawable/ic_qr" />
+        android:textColor="@color/on_emerald"
+        app:backgroundTint="@color/emerald"
+        app:icon="@drawable/ic_qr"
+        app:iconTint="@color/on_emerald" />
 
     <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
         android:id="@+id/addFab"

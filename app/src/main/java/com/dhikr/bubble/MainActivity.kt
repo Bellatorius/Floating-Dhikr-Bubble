@@ -20,7 +20,8 @@ class MainActivity : BaseActivity() {
     private lateinit var activeCard: MaterialCardView
     private lateinit var activeTitle: TextView
     private lateinit var activeText: TextView
-    private lateinit var activeDot: TextView
+    private lateinit var activeRing: RingView
+    private lateinit var activeProgress: com.google.android.material.progressindicator.LinearProgressIndicator
 
     private val listener: () -> Unit = { refresh() }
     private val nf by lazy { java.text.NumberFormat.getIntegerInstance(appLocale) }
@@ -29,7 +30,7 @@ class MainActivity : BaseActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         setSupportActionBar(findViewById<MaterialToolbar>(R.id.toolbar))
-        fitScreen(findViewById(R.id.root), findViewById(R.id.content))
+        fitScreen(findViewById(R.id.root), findViewById(R.id.content), findViewById(R.id.header))
         Reminders.ensureScheduled(this)
 
         list = findViewById(R.id.list)
@@ -37,7 +38,13 @@ class MainActivity : BaseActivity() {
         activeCard = findViewById(R.id.activeCard)
         activeTitle = findViewById(R.id.activeTitle)
         activeText = findViewById(R.id.activeText)
-        activeDot = findViewById(R.id.activeDot)
+        activeRing = findViewById(R.id.activeRing)
+        activeProgress = findViewById(R.id.activeProgress)
+        findViewById<View>(R.id.pokeCard).setOnClickListener {
+            startActivity(Intent(this, com.dhikr.bubble.poke.PokeActivity::class.java))
+        }
+        findViewById<android.widget.ImageView>(R.id.pokeIcon).background =
+            circle(androidx.core.content.ContextCompat.getColor(this, R.color.header_bg))
 
         findViewById<MaterialButton>(R.id.stopBtn).setOnClickListener { stopBubble(); refresh() }
         findViewById<ExtendedFloatingActionButton>(R.id.addFab).setOnClickListener {
@@ -78,7 +85,6 @@ class MainActivity : BaseActivity() {
         }
         R.id.vibration_strength -> { showVibrationDialog(); true }
         R.id.reveal -> { showRevealDialog(); true }
-        R.id.pokes -> { startActivity(Intent(this, com.dhikr.bubble.poke.PokeActivity::class.java)); true }
         R.id.reminders -> { showRemindersDialog(); true }
         R.id.size -> { showSizeDialog(); true }
         R.id.language -> { showLanguageDialog(); true }
@@ -95,16 +101,26 @@ class MainActivity : BaseActivity() {
             activeCard.visibility = View.VISIBLE
             val count = if (BubbleState.sessionId == active.id) BubbleState.count else active.count
             activeTitle.text = activeDhikr.name
-            activeText.text = if (BubbleState.sessionId == active.id && BubbleState.countdown) {
-                getString(
+            val live = BubbleState.sessionId == active.id
+            if (live && BubbleState.countdown) {
+                activeText.text = getString(
                     R.string.active_countdown, nf.format(BubbleState.remaining),
                     nf.format(BubbleState.step + 1), nf.format(BubbleState.steps)
                 )
+                val stepDone = BubbleState.count.toFloat() / BubbleState.target
+                activeRing.progress = stepDone
+                activeRing.label = nf.format(BubbleState.remaining)
+                // Across a routine: finished steps plus this one.
+                activeProgress.visibility = View.VISIBLE
+                activeProgress.setProgressCompat(
+                    ((BubbleState.step + stepDone) / BubbleState.steps * 1000).toInt(), false
+                )
             } else {
-                getString(R.string.active_session_count, nf.format(count))
+                activeText.text = getString(R.string.active_session_count, nf.format(count))
+                activeRing.progress = -1f
+                activeRing.label = nf.format(count)
+                activeProgress.visibility = View.GONE
             }
-            activeDot.background = circle(activeDhikr.color)
-            activeDot.text = activeDhikr.name.take(1)
             activeCard.setOnClickListener { showDhikrDialog(activeDhikr) { refresh() } }
         } else {
             activeCard.visibility = View.GONE
@@ -126,7 +142,7 @@ class MainActivity : BaseActivity() {
             }
             val btn = row.findViewById<MaterialButton>(R.id.startBtn)
             val running = s.dhikr.id == activeId
-            btn.setText(if (running) R.string.stop else R.string.start)
+            btn.contentDescription = getString(if (running) R.string.stop else R.string.start)
             btn.setIconResource(if (running) R.drawable.ic_stop else R.drawable.ic_play)
             btn.setOnClickListener {
                 if (running) { stopBubble(); refresh() } else askAndStart(s.dhikr)
@@ -142,10 +158,18 @@ class MainActivity : BaseActivity() {
         val routinesList = findViewById<LinearLayout>(R.id.routinesList)
         findViewById<View>(R.id.routinesEmpty).visibility = if (routines.isEmpty()) View.VISIBLE else View.GONE
         routinesList.removeAllViews()
-        routines.forEach { r ->
-            val row = inflater.inflate(R.layout.item_routine, routinesList, false)
-            row.findViewById<TextView>(R.id.name).text = r.name
-            row.findViewById<TextView>(R.id.sub).text = routineSummary(r, nf)
+        findViewById<View>(R.id.routinesScroll).visibility = if (routines.isEmpty()) View.GONE else View.VISIBLE
+        routines.forEachIndexed { i, r ->
+            val row = inflater.inflate(R.layout.item_routine, routinesList, false) as MaterialCardView
+            // Alternate emerald and gold cards.
+            val (bg, fg) = if (i % 2 == 0) R.color.emerald_tint to R.color.on_emerald_tint
+            else R.color.gold_tint to R.color.on_gold_tint
+            row.setCardBackgroundColor(androidx.core.content.ContextCompat.getColor(this, bg))
+            val fgColor = androidx.core.content.ContextCompat.getColor(this, fg)
+            row.findViewById<TextView>(R.id.name).apply { text = r.name; setTextColor(fgColor) }
+            row.findViewById<TextView>(R.id.sub).apply {
+                text = routineSummary(r, nf); setTextColor(fgColor); alpha = 0.8f
+            }
             row.findViewById<MaterialButton>(R.id.startBtn).setOnClickListener { startRoutine(r) }
             row.setOnClickListener { showRoutineDialog(r) { refresh() } }
             row.setOnLongClickListener {
@@ -158,6 +182,44 @@ class MainActivity : BaseActivity() {
                 true
             }
             routinesList.addView(row)
+        }
+        if (routinesList.layoutDirection == View.LAYOUT_DIRECTION_RTL) {
+            val scroll = findViewById<android.widget.HorizontalScrollView>(R.id.routinesScroll)
+            scroll.post { scroll.fullScroll(View.FOCUS_RIGHT) }
+        }
+
+        renderHeader()
+        renderPokeCard()
+    }
+
+    /** "Tuesday · 17 Jumada II 1448": the weekday and the Hijri (Umm al-Qura) date. */
+    private fun renderHeader() {
+        val locale = appLocale
+        val day = java.time.LocalDate.now()
+            .format(java.time.format.DateTimeFormatter.ofPattern("EEEE", locale))
+        val hijri = runCatching {
+            val cal = android.icu.util.IslamicCalendar(locale)
+            cal.calculationType = android.icu.util.IslamicCalendar.CalculationType.ISLAMIC_UMALQURA
+            android.icu.text.DateFormat.getDateInstance(cal, android.icu.text.DateFormat.LONG, locale)
+                .format(cal.time)
+        }.getOrNull()
+        findViewById<TextView>(R.id.headerDate).text = if (hijri != null) "$day · $hijri" else day
+    }
+
+    /** The poke card: an invitation, your code, or the latest poke you got. */
+    private fun renderPokeCard() {
+        val sub = findViewById<TextView>(R.id.pokeSub)
+        val me = com.dhikr.bubble.poke.Account.me(this)
+        val last = com.dhikr.bubble.poke.Pokes.history(this).maxByOrNull { it.at }
+        sub.text = when {
+            me == null || me.code.isEmpty() -> getString(R.string.poke_card_invite)
+            last != null && System.currentTimeMillis() - last.at < 2 * 24 * 3600_000L -> getString(
+                R.string.poke_card_last, last.from.name, last.text,
+                android.text.format.DateUtils.getRelativeTimeSpanString(
+                    last.at, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS
+                )
+            )
+            else -> getString(R.string.poke_card_code, me.prettyCode)
         }
     }
 

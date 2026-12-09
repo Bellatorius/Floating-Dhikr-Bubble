@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="cream">#0E1512</color>
+    <color name="header_bg">#0B3A30</color>
+    <color name="on_header">#F4E7C5</color>
+    <color name="on_header_muted">#A9C2B6</color>
+    <color name="emerald">#7FD1B4</color>
+    <color name="on_emerald">#00261C</color>
+    <color name="gold">#D9B65E</color>
+    <color name="on_gold">#2B2208</color>
+    <color name="gold_track">#2E2A1E</color>
+    <color name="card_bg">#17201C</color>
+    <color name="card_stroke">#26332D</color>
+    <color name="text_main">#E7EFEA</color>
+    <color name="text_muted">#A9B5AE</color>
+    <color name="emerald_tint">#16302A</color>
+    <color name="on_emerald_tint">#CDEBDD</color>
+    <color name="gold_tint">#2E2814</color>
+    <color name="on_gold_tint">#EBD9A8</color>
+</resources>

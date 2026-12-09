@@ -227,4 +227,7 @@
     <string name="add_from_link_text">رمز الصداقة %1$s. ستتمكنان من تنبيه بعضكما.</string>
     <string name="scan_hint">وجّه الكاميرا نحو رمز QR الخاص بصديقك</string>
     <string name="camera_needed">الكاميرا مطلوبة لمسح رمز QR. يمكنك كتابة الرمز بدلاً من ذلك.</string>
+    <string name="poke_card_invite">احصل على رمز الصداقة وأرسل ذكرًا لصديق</string>
+    <string name="poke_card_code">رمزك ⁦%1$s⁩ · أرسل ذكرًا لصديق</string>
+    <string name="poke_card_last">%1$s نبّهك: %2$s · %3$s</string>
 </resources>

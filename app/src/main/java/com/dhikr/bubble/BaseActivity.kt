@@ -550,13 +550,36 @@ abstract class BaseActivity : AppCompatActivity() {
      * draws apps edge to edge), and centres it with a readable maximum width on tablets
      * and in landscape.
      */
-    protected fun fitScreen(root: View, content: View) {
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Draw under the status and navigation bars; fitScreen() keeps content clear of them.
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+    }
+
+    /**
+     * Keeps [root] clear of the system bars and centres [content] at most 720dp wide.
+     * With a [header], the header reaches under the status bar (its top padding grows by the
+     * bar's height) and the status bar icons are drawn light on it.
+     */
+    protected fun fitScreen(root: View, content: View, header: View? = null) {
+        val headerTop = header?.paddingTop ?: 0
+        val night = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = header == null && !night
+            isAppearanceLightNavigationBars = !night
+        }
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
             val bars = insets.getInsets(
                 androidx.core.view.WindowInsetsCompat.Type.systemBars() or
                     androidx.core.view.WindowInsetsCompat.Type.displayCutout()
             )
-            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            if (header != null) {
+                v.setPadding(bars.left, 0, bars.right, bars.bottom)
+                header.setPadding(header.paddingLeft, headerTop + bars.top, header.paddingRight, header.paddingBottom)
+            } else {
+                v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            }
             insets
         }
         val maxWidth = (720 * resources.displayMetrics.density).toInt()

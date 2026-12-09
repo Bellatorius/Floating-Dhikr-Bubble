@@ -215,4 +215,7 @@
     <string name="add_from_link_text">Friend code %1$s. You’ll be able to poke each other.</string>
     <string name="scan_hint">Point the camera at your friend’s QR code</string>
     <string name="camera_needed">The camera is needed to scan a QR code. You can type the code instead.</string>
+    <string name="poke_card_invite">Get your friend code and send a dhikr to a friend</string>
+    <string name="poke_card_code">Your code ⁦%1$s⁩ · send a dhikr to a friend</string>
+    <string name="poke_card_last">%1$s poked you: %2$s · %3$s</string>
 </resources>
