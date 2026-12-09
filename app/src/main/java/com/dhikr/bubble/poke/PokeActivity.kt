@@ -372,6 +372,7 @@ class PokeActivity : BaseActivity() {
         layout.helperText = getString(R.string.friend_code_helper)
         input.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         input.textDirection = View.TEXT_DIRECTION_LTR
+        input.addTextChangedListener(CodeFormatter(input))
         val dialog = MaterialAlertDialogBuilder(this)
             .setTitle(R.string.add_friend)
             .setView(view)
@@ -464,5 +465,35 @@ class PokeActivity : BaseActivity() {
         }
         is IOException -> getString(R.string.err_network)
         else -> getString(R.string.err_server, e.javaClass.simpleName)
+    }
+}
+
+/**
+ * Types friend codes as "ABC-DEF": capitals, and the dash appears by itself after the third
+ * character. Backspace over the dash works. Pasted links are left alone (Api reads them).
+ */
+private class CodeFormatter(private val input: android.widget.EditText) : android.text.TextWatcher {
+    private var busy = false
+    private var deleting = false
+
+    override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {
+        deleting = after < count
+    }
+
+    override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {}
+
+    override fun afterTextChanged(s: android.text.Editable) {
+        if (busy || s.contains('/') || s.contains(':')) return
+        val clean = s.filter { it.isLetterOrDigit() }.toString().uppercase().take(6)
+        val shown = when {
+            clean.length > 3 -> clean.substring(0, 3) + "-" + clean.substring(3)
+            clean.length == 3 && !deleting -> "$clean-"
+            else -> clean
+        }
+        if (shown == s.toString()) return
+        busy = true
+        s.replace(0, s.length, shown)
+        input.setSelection(shown.length)
+        busy = false
     }
 }
